@@ -127,3 +127,30 @@ button.small { padding: 4px 10px; font-size: 13px; }
 .tip-time { color: var(--muted); margin-bottom: 4px; font-size: 12px; }
 .tip div:not(.tip-time) { display: flex; align-items: center; gap: 8px; }
 .tip b { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Hinweise und vereinfachte Steuerung (0.0.12) */
+.hint { color: var(--muted); font-size: 12.5px; margin-top: 4px; line-height: 1.4; }
+.hint a, .explain a, .notice a, .setup a { color: var(--accent); }
+.explain { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; font-size: 14px; }
+.explain > summary { cursor: pointer; font-weight: 600; }
+.explain > div { margin-top: 8px; line-height: 1.5; }
+.explain p { margin: 6px 0; }
+.explain ul { margin: 6px 0; padding-left: 20px; }
+.explain li { margin: 3px 0; }
+.advanced { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 10px; }
+.advanced > summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin-top: 10px; }
+.preset { background: var(--panel2); color: var(--text); border: 1px solid var(--line); text-align: left; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; font-weight: 400; }
+.preset:hover { border-color: var(--accent); }
+.preset b { font-size: 14px; }
+.preset span { color: var(--muted); font-size: 13px; line-height: 1.4; }
+.preset.expert { opacity: .8; }
+.setup { margin-bottom: 20px; border-left: 3px solid var(--accent); }
+.setup ol { margin: 8px 0 0; padding-left: 22px; line-height: 1.7; font-size: 14px; }
+.setup li.done { color: var(--muted); }
+.setup li.done b { color: var(--ok); font-weight: 500; }
+.say { font-size: 14px; line-height: 1.5; margin: 0 0 12px; }
+.warn-box { margin: 12px 0 0; border-left-color: var(--err); }
+.card.empty { text-align: center; padding: 28px; }
+.card h3 + .hint { margin-bottom: 4px; }
+.row:has(.hint) { align-items: flex-start; }

@@ -34,6 +34,30 @@ const fmtTime = ts => (ts ? new Date(ts * 1000).toLocaleString("de-DE") : "–")
 const fmtNum = (v, unit = "") => (v === null || v === undefined ? "–" : `${Math.round(v * 10) / 10}${unit}`);
 const devName = d => d.alias || d.name || d.sn;
 
+// ---------- Hinweise ----------
+
+/** Kurzer Hinweis unter einem Feld. */
+const hint = text => `<div class="hint">${text}</div>`;
+
+/** Aufklappbare Erklärung „So funktioniert …“ oben auf einer Seite. Merkt sich, ob sie zugeklappt wurde. */
+function explain(id, title, body, openByDefault = true) {
+  const saved = localStorage.getItem("explain-" + id);
+  const closed = saved === null ? !openByDefault : saved === "0";
+  return `<details class="explain" data-explain="${id}" ${closed ? "" : "open"}><summary>💡 ${title}</summary><div>${body}</div></details>`;
+}
+document.addEventListener("toggle", e => {
+  const d = e.target;
+  if (d.dataset && d.dataset.explain) localStorage.setItem("explain-" + d.dataset.explain, d.open ? "1" : "0");
+}, true);
+
+/** Hinweis, dass der Testmodus an ist (für Seiten, die etwas steuern). */
+const dryRunNotice = what => cache.status.dry_run
+  ? `<div class="notice"><b>Testmodus ist an.</b> ${what} schreibt nur ins <a href="#/events">Ereignisprotokoll</a>, was passieren würde, und sendet nichts an die Geräte.
+     Wenn alles passt, schalten Sie den Testmodus unter <a href="#/settings">Menü → Einstellungen</a> aus.</div>`
+  : "";
+
+const cmdByName = name => cache.commands.find(c => c.name === name);
+
 async function guarded(fn) {
   try { await fn(); } catch (e) { toast(e.message, true); }
 }
@@ -48,8 +72,8 @@ async function loadBase() {
   const u = cache.status.update || {};
   const updBadge = u.available ? `<a href="#/settings" class="badge warn" style="text-decoration:none">Update ${esc(u.latest)} verfügbar</a> ` : "";
   document.getElementById("mode-badge").innerHTML = updBadge + mqttBadge + " " + (cache.status.dry_run
-    ? '<span class="badge warn" title="Regeln senden keine Befehle, sie protokollieren nur">Testmodus</span>'
-    : '<span class="badge ok">Regeln aktiv</span>');
+    ? '<a href="#/settings" class="badge warn" style="text-decoration:none" title="Regeln und Regler senden keine Befehle, sie schreiben nur ins Ereignisprotokoll. Klicken zum Umschalten.">Testmodus</a>'
+    : '<span class="badge ok" title="Regeln und Regler senden Befehle an die Geräte">Regeln aktiv</span>');
 }
 
 // ---------- Routing ----------
@@ -95,11 +119,16 @@ async function renderOverview() {
   let html = `<div class="toolbar"><h1>Übersicht</h1><span class="spacer"></span>
     <button class="secondary" id="new-system">Neues System</button>
     <button class="secondary" id="sync">Geräte von EcoFlow abrufen</button></div>`;
-  if (!cache.status.configured) {
-    html += `<div class="notice">Noch keine API-Zugangsdaten hinterlegt. Bitte zuerst unter <a href="#/settings">Einstellungen</a> Access Key und Secret Key eintragen.</div>`;
-  }
-  if (!devs.length) {
-    html += `<p class="muted">Noch keine Geräte. Klicken Sie auf „Geräte von EcoFlow abrufen“.</p>`;
+  html += setupSteps();
+  if (devs.length) {
+    html += explain("uebersicht", "So lesen Sie die Übersicht", `
+      <ul>
+        <li><b>Systemwerte</b> zeigen, was das ganze EcoFlow-System meldet. Der gelbe Strich im Balken ist die Entladegrenze.</li>
+        <li>Jede <b>Gerätekarte</b> zeigt einen einzelnen Speicher: <span class="act act-charge">▲ lädt</span> <span class="act act-discharge">▼ entlädt</span> <span class="act act-idle">● Standby</span>. Fahren Sie mit der Maus darüber, um die Quelle zu sehen.</li>
+        <li>Mit den <b>Schaltern</b> unten auf der Karte schalten Sie die Steckdosen (AC-Ausgänge) eines Speichers direkt ein und aus.</li>
+        <li>Ein Klick auf eine Karte öffnet das Gerät mit Verlauf, Messwerten und „Einstellung ändern“.</li>
+        <li>Eigene Grenzen pro Speicher legen Sie unter <a href="#/rules">Menü → Regeln</a> fest, die automatische Abgabe nach Zähler unter <a href="#/regulator">Menü → Regler</a>.</li>
+      </ul>`, false);
   }
   html += `<div id="meter">${meterCard(cache.status.meter)}</div>`;
   html += `<div id="systems">${systemsHtml()}</div>`;
@@ -132,6 +161,23 @@ async function renderOverview() {
     const el = document.getElementById("systems");
     if (el) { el.innerHTML = systemsHtml(); bindSystemControls(); }
   }), 15000);
+}
+
+/** Checkliste „Erste Schritte“, solange die Einrichtung nicht fertig ist. */
+function setupSteps() {
+  const st = cache.status;
+  const steps = [
+    [st.configured, `API-Zugangsdaten eintragen`, `unter <a href="#/settings">Menü → Einstellungen</a> (Access Key und Secret Key von developer-eu.ecoflow.com)`],
+    [cache.devices.length > 0, `Geräte abrufen`, `oben rechts auf „Geräte von EcoFlow abrufen“ klicken`],
+    [!!st.mqtt?.connected, `Live-Daten (MQTT) verbinden`, `kommt automatisch nach den Zugangsdaten. Ohne MQTT fehlt der Ladestand der einzelnen Speicher.`],
+    [!!st.meter?.configured, `Stromzähler eintragen <span class="muted">(optional)</span>`, `Shelly-IP unter <a href="#/settings">Menü → Einstellungen</a>, nötig für den Regler`],
+    [!st.dry_run, `Testmodus ausschalten`, `erst wenn Regeln und Regler im <a href="#/events">Ereignisprotokoll</a> das Richtige tun`],
+  ];
+  if (steps.every(x => x[0])) return "";
+  // Nach dem ersten Abruf von Geräten nur noch zeigen, wenn wirklich etwas fehlt, und nicht wegen des Testmodus allein
+  if (cache.devices.length && st.configured && st.mqtt?.connected) return "";
+  return `<div class="card setup"><h3>Erste Schritte</h3><ol>${steps.map(([done, t, h]) =>
+    `<li class="${done ? "done" : ""}"><b>${done ? "✓ " : ""}${t}</b>${done ? "" : ` – ${h}`}</li>`).join("")}</ol></div>`;
 }
 
 function meterCard(m) {
@@ -306,7 +352,7 @@ function deviceCard(d) {
       <dt>Letzte Abfrage</dt><dd>${fmtTime(d.last_poll)}</dd>
     </dl></a>
     ${outletRow(d, 1, d.ac1_on, d.ac1_w)}${outletRow(d, 2, d.ac2_on, d.ac2_w)}
-    <div class="card-foot"><span class="muted">System</span>${systemSelect(d)}</div></div>`;
+    <div class="card-foot"><span class="muted" title="Zu welchem EcoFlow-System das Gerät gehört. „automatisch“ übernimmt die Zuordnung aus der EcoFlow-App.">System</span>${systemSelect(d)}</div></div>`;
 }
 
 // ---------- Gerät ----------
@@ -330,21 +376,28 @@ async function renderDevice(sn) {
         <label>Anzeigename</label><input id="alias" value="${esc(d.alias)}" placeholder="${esc(d.name)}">
         <label>Quota für den Ladestand <span class="muted">(leer = automatisch)</span></label>
         <input id="soc_key" value="${esc(d.soc_key)}" placeholder="bmsBattSoc, soc, f32ShowSoc …">
+        ${hint("Nur ausfüllen, wenn der Ladestand falsch oder gar nicht angezeigt wird.")}
         <label>System</label>${systemSelect(d)}
         <label class="checkbox"><input type="checkbox" id="enabled" ${d.enabled ? "checked" : ""}> regelmäßig abfragen</label>
+        ${hint("Ausgeschaltet wird das Gerät nicht mehr abgefragt, und seine Regeln ruhen.")}
         <div class="row" style="margin-top:12px"><button id="save-dev">Speichern</button>
           <button class="secondary" id="refresh">Jetzt abfragen</button></div>
       </div>
       <div class="card">
-        <h3>Befehl senden</h3>
-        <div class="muted">Wird sofort gesendet – auch im Testmodus.</div>
-        <label>Befehl</label><select id="cmd">${cmdOptions}</select>
-        <label>Wert</label><input id="cmd-value" placeholder="z. B. 20 oder true">
+        <h3>Einstellung ändern</h3>
+        ${hint("Der Befehl geht <b>sofort</b> an das Gerät – auch im Testmodus. Für dauerhafte Werte besser eine <a href=\"#/rules\">Regel</a> anlegen, die den Wert hält.")}
+        <label for="cmd">Was möchten Sie ändern?</label><select id="cmd">${cmdOptions}</select>
+        <div class="hint" id="cmd-hint"></div>
+        <label for="cmd-value">Neuer Wert</label><div id="cmd-value-box"></div>
         <div class="row" style="margin-top:12px"><button id="send">Senden</button></div>
-        <label>…oder Rohbefehl (JSON, „sn“ wird ergänzt)</label>
-        <textarea id="raw" placeholder='{"cmdId":17,"cmdFunc":254,"dirDest":1,"dirSrc":1,"dest":2,"needAck":true,"params":{"cfgMinDsgSoc":20}}'></textarea>
-        <div class="row" style="margin-top:8px"><button class="secondary" id="send-raw">Rohbefehl senden</button></div>
-        <pre id="send-result" style="display:none"></pre>
+        <div class="hint" id="send-next" style="display:none">Gesendet. Das Gerät meldet den neuen Wert meist nach einigen Sekunden zurück. Klicken Sie dann links auf „Jetzt abfragen“ und prüfen Sie unten bei den Messwerten, ob er übernommen wurde.</div>
+        <details class="advanced">
+          <summary>Rohbefehl senden <span class="muted">– für Fortgeschrittene</span></summary>
+          <label>Befehl als JSON („sn“ wird ergänzt)</label>
+          <textarea id="raw" placeholder='{"cmdId":17,"cmdFunc":254,"dirDest":1,"dirSrc":1,"dest":2,"needAck":true,"params":{"cfgMinDsgSoc":20}}'></textarea>
+          <div class="row" style="margin-top:8px"><button class="secondary" id="send-raw">Rohbefehl senden</button></div>
+          <pre id="send-result" style="display:none"></pre>
+        </details>
       </div>
     </div>
 
@@ -388,13 +441,31 @@ async function renderDevice(sn) {
     pre.style.display = "block";
     pre.textContent = JSON.stringify(r, null, 2);
   };
+  // Eingabefeld passend zum Befehl: an/aus-Auswahl oder Zahl mit Einheit
+  const cmdKind = c => /AC-Ausgang|true = an/.test(c.name + c.description) ? "onoff" : /in %|grenze|Reserve/i.test(c.name + c.description) ? "pct" : /Einspeise|in W/.test(c.name + c.description) ? "watt" : "text";
+  const drawValue = () => {
+    const c = cache.commands.find(x => x.id == document.getElementById("cmd").value);
+    if (!c) return;
+    const k = cmdKind(c);
+    document.getElementById("cmd-hint").textContent = c.description || "";
+    document.getElementById("cmd-value-box").innerHTML = k === "onoff"
+      ? `<select id="cmd-value"><option value="true">an</option><option value="false">aus</option></select>`
+      : k === "pct" ? `<div class="unit-input"><input id="cmd-value" type="number" min="0" max="100" placeholder="z. B. 20"><span>%</span></div>`
+      : k === "watt" ? `<div class="unit-input"><input id="cmd-value" type="number" min="0" placeholder="z. B. 600"><span>W</span></div>`
+      : `<input id="cmd-value" placeholder="Zahl, true oder false">`;
+  };
+  document.getElementById("cmd").onchange = drawValue;
+  drawValue();
   document.getElementById("send").onclick = () => guarded(async () => {
-    const r = await api(`/devices/${encodeURIComponent(sn)}/send`, { method: "POST", body: {
-      command_id: Number(document.getElementById("cmd").value),
-      value: document.getElementById("cmd-value").value,
-    }});
+    const c = cache.commands.find(x => x.id == document.getElementById("cmd").value);
+    const val = document.getElementById("cmd-value").value;
+    if (val === "") throw new Error("Bitte einen Wert eintragen");
+    if (c && cmdKind(c) === "pct" && (Number(val) < 0 || Number(val) > 100)) throw new Error("Bitte einen Wert zwischen 0 und 100 % eintragen");
+    if (c && cmdKind(c) === "onoff" && val === "false" && !confirm(`„${c.name}“ an „${devName(d)}“ ausschalten? Angeschlossene Geräte verlieren den Strom.`)) return;
+    const r = await api(`/devices/${encodeURIComponent(sn)}/send`, { method: "POST", body: { command_id: Number(c.id), value: val } });
     showResult(r);
-    toast("Gesendet – Werte in ca. 30 s mit „Jetzt abfragen“ prüfen");
+    document.getElementById("send-next").style.display = "block";
+    toast("Gesendet");
   });
   document.getElementById("send-raw").onclick = () => guarded(async () => {
     let raw;
@@ -589,60 +660,108 @@ function lineChart(el, o) {
 
 // ---------- Regler ----------
 
+const REG_DEFAULTS = { reserve: 60, charge_until: 95, max_out: 600, target_grid: 20, start_export: 800, stop_import: 150, delay_secs: 60, interval_secs: 10 };
+
 async function renderRegulator() {
   const { config: c } = await api("/regulator");
-  const devOpts = (sel, empty) => `<option value="">${empty}</option>` + cache.devices.map(d =>
+  const devOpts = (sel, empty, skip) => `<option value="">${empty}</option>` + cache.devices.filter(d => d.sn !== skip || d.sn === sel).map(d =>
     `<option value="${esc(d.sn)}" ${d.sn === sel ? "selected" : ""}>${esc(devName(d))}${d.role === "MASTER" ? " (Haupt)" : ""}</option>`).join("");
-  const field = (id, label, val, unit, hint = "") =>
-    `<div><label>${label} ${hint ? `<span class="muted">${hint}</span>` : ""}</label>
-      <div class="unit-input"><input id="${id}" type="number" value="${val}"><span>${unit}</span></div></div>`;
+  const field = (id, label, val, unit, help) =>
+    `<div><label for="${id}">${label}</label>
+      <div class="unit-input"><input id="${id}" type="number" value="${val}"><span>${unit}</span></div>${hint(help)}</div>`;
+  const meterOk = cache.status.meter?.configured;
+
   $app.innerHTML = `
-    <h1>Regler für einen Einzelspeicher</h1>
-    <div class="notice">Für einen Speicher in einem <b>eigenen EcoFlow-System ohne Zähler</b> (z. B. AC Pro Bad). Der Regler misst mit dem Shelly und
-      <b>gibt</b> oberhalb der Mindestreserve so viel <b>ab</b>, wie das Haus braucht (über das Einspeiselimit), und <b>lädt</b> nur bei Überschuss
-      (über die Backup-Reserve). Er stoppt das Laden, sobald dafür Netzstrom oder Strom aus dem Hauptsystem nötig wäre.
-      ${cache.status.dry_run ? "<br><b>Testmodus ist an:</b> Der Regler zeigt nur, was er tun würde. Umschalten unter Einstellungen." : ""}
-      ${cache.status.meter?.configured ? "" : `<br><b>Kein Stromzähler eingerichtet</b> – bitte zuerst unter <a href="#/settings" style="color:var(--accent)">Einstellungen</a> den Shelly eintragen.`}</div>
+    <h1>Regler <span class="muted">für einen einzelnen Speicher</span></h1>
+    ${explain("regler", "So funktioniert der Regler", `
+      <p>Der Regler ist für einen Speicher gedacht, der in der EcoFlow-App in einem <b>eigenen System ohne Zähler</b> steckt (z. B. AC Pro Bad).
+      Er liest alle paar Sekunden den Shelly-Zähler und macht dann genau eines von zwei Dingen:</p>
+      <ul>
+        <li><b>Abgeben:</b> Solange der Ladestand über der <i>Mindestreserve</i> liegt, gibt der Speicher so viel ans Haus ab, wie gerade gebraucht wird – höchstens die <i>maximale Abgabe</i>.</li>
+        <li><b>Laden:</b> Nur wenn genug Solarstrom ins Netz fließt (<i>Laden ab Einspeisung</i>), lädt er. Sobald dafür Netzstrom oder Strom aus dem Hauptsystem nötig wäre, hört er wieder auf.</li>
+      </ul>
+      <p>Aus dem Netz lädt der Regler nie. In den meisten Fällen reichen die drei Werte unter „Grundeinstellungen“. Die Feinabstimmung brauchen Sie nur, wenn etwas nicht rund läuft.</p>`)}
+    ${dryRunNotice("Der Regler")}
+    ${meterOk ? "" : `<div class="notice"><b>Kein Stromzähler eingerichtet.</b> Ohne Zähler weiß der Regler nicht, was das Haus braucht. Tragen Sie zuerst unter <a href="#/settings">Menü → Einstellungen</a> den Shelly ein.</div>`}
 
     <div class="grid" style="grid-template-columns: 1fr 1fr">
       <div class="card">
-        <h3>Einstellungen</h3>
-        <label class="checkbox"><input type="checkbox" id="r-en" ${c.enabled ? "checked" : ""}> Regler eingeschaltet</label>
-        <label>Geregelter Speicher</label><select id="r-sn">${devOpts(c.sn, "– bitte wählen –")}</select>
-        <label>Hauptgerät des anderen Systems <span class="muted">(optional: stoppt das Laden, wenn es dafür entlädt)</span></label>
+        <h3>1. Speicher auswählen</h3>
+        <label for="r-sn">Welcher Speicher soll geregelt werden?</label><select id="r-sn">${devOpts(c.sn, "– bitte wählen –")}</select>
+        ${hint("Der Speicher, der im eigenen EcoFlow-System ohne Zähler steckt.")}
+        <label for="r-main">Hauptgerät des anderen Systems <span class="muted">(optional)</span></label>
         <select id="r-main">${devOpts(c.main_sn, "– keins –")}</select>
+        ${hint("Wenn Sie hier Ihr großes System wählen, hört der Regler auf zu laden, sobald das große System dafür seinen Akku leert. So wird kein Strom zwischen den Speichern hin- und hergeschoben.")}
+
+        <h3 style="margin-top:20px">2. Grundeinstellungen</h3>
         <div class="row">
-          ${field("r-res", "Mindestreserve", c.reserve, "%")}
-          ${field("r-until", "Laden bis", c.charge_until, "%")}
+          ${field("r-res", "Mindestreserve", c.reserve, "%", "Unter diesem Ladestand gibt der Speicher nichts mehr ab. Der Rest bleibt für Stromausfälle.")}
+          ${field("r-until", "Laden bis", c.charge_until, "%", "Bis zu diesem Ladestand wird aus Überschuss geladen.")}
         </div>
-        <div class="row">
-          ${field("r-max", "Max. Abgabe", c.max_out, "W")}
-          ${field("r-target", "Ziel am Zähler", c.target_grid, "W", "(+ = etwas Bezug)")}
-        </div>
-        <div class="row">
-          ${field("r-start", "Laden ab Einspeisung", c.start_export, "W")}
-          ${field("r-stop", "Laden stoppen ab Bezug", c.stop_import, "W")}
-        </div>
-        <div class="row">
-          ${field("r-delay", "Verzögerung", c.delay_secs, "s")}
-          ${field("r-int", "Regeltakt", c.interval_secs, "s")}
-        </div>
+        ${field("r-max", "Höchstens abgeben", c.max_out, "W", "Mehr gibt der Speicher nie ans Haus ab, auch wenn das Haus mehr braucht. Beim AC Pro sind 600–800 W üblich.")}
+
+        <details class="advanced" id="r-adv">
+          <summary>Feinabstimmung <span class="muted">– nur ändern, wenn etwas nicht rund läuft</span></summary>
+          <div class="row">
+            ${field("r-target", "Ziel am Zähler", c.target_grid, "W", "Der Regler versucht, den Zähler auf diesem Wert zu halten. Ein kleiner Bezug (z. B. 20 W) verhindert, dass Akkustrom ins Netz fließt.")}
+            ${field("r-start", "Laden ab Einspeisung", c.start_export, "W", "So viel Solarstrom muss ins Netz fließen, bevor das Laden startet. Der AC Pro lädt immer mit ca. 1050 W, darum lohnt es sich erst ab etwa 800 W.")}
+          </div>
+          <div class="row">
+            ${field("r-stop", "Laden stoppen ab Bezug", c.stop_import, "W", "Zieht das Haus beim Laden mehr als diesen Wert aus dem Netz (oder leert das Hauptsystem dafür seinen Akku), hört das Laden auf.")}
+            ${field("r-delay", "Wartezeit", c.delay_secs, "s", "So lange muss ein Zustand anhalten, bevor das Laden startet oder stoppt. Verhindert ständiges Ein- und Ausschalten bei Wolken.")}
+          </div>
+          ${field("r-int", "Regeltakt", c.interval_secs, "s", "Wie oft der Regler nachstellt. Schwanken Ihre beiden Systeme gegeneinander, erhöhen Sie auf 20–30 s.")}
+          <div style="margin-top:12px"><button class="secondary small" id="r-defaults">Empfohlene Werte eintragen</button></div>
+        </details>
+
+        <h3 style="margin-top:20px">3. Einschalten</h3>
+        <label class="checkbox"><input type="checkbox" id="r-en" ${c.enabled ? "checked" : ""}> Regler eingeschaltet</label>
+        ${hint("Ausgeschaltet verändert der Regler nichts am Gerät. Die Werte bleiben gespeichert.")}
+        <div id="r-check"></div>
         <div class="row" style="margin-top:14px"><button id="r-save">Speichern</button></div>
       </div>
       <div class="card">
-        <h3>Status</h3>
+        <h3>Was macht der Regler gerade?</h3>
         <div id="reg-status" class="muted">Wird geladen …</div>
       </div>
     </div>`;
 
   const v = id => document.getElementById(id).value;
+  const form = () => ({
+    enabled: document.getElementById("r-en").checked, sn: v("r-sn"), main_sn: v("r-main"),
+    reserve: Number(v("r-res")), charge_until: Number(v("r-until")), max_out: Number(v("r-max")),
+    target_grid: Number(v("r-target")), start_export: Number(v("r-start")), stop_import: Number(v("r-stop")),
+    delay_secs: Number(v("r-delay")), interval_secs: Number(v("r-int")),
+  });
+  // Eingaben prüfen und verständlich erklären, was nicht passt
+  const problems = f => {
+    const p = [];
+    if (f.enabled && !f.sn) p.push("Bitte zuerst einen Speicher auswählen.");
+    if (f.sn && f.sn === f.main_sn) p.push("Geregelter Speicher und Hauptgerät dürfen nicht dasselbe Gerät sein.");
+    if (f.reserve < 0 || f.reserve > 100 || f.charge_until < 0 || f.charge_until > 100) p.push("Ladestände müssen zwischen 0 und 100 % liegen.");
+    if (f.charge_until <= f.reserve) p.push(`„Laden bis“ (${f.charge_until} %) muss über der Mindestreserve (${f.reserve} %) liegen, sonst gibt es nichts zum Abgeben.`);
+    if (f.max_out <= 0) p.push("„Höchstens abgeben“ muss größer als 0 W sein.");
+    if (f.interval_secs < 5) p.push("Der Regeltakt sollte mindestens 5 Sekunden betragen.");
+    return p;
+  };
+  const showCheck = () => {
+    const p = problems(form());
+    document.getElementById("r-check").innerHTML = p.length ? `<div class="notice warn-box">${p.map(esc).join("<br>")}</div>` : "";
+    return p;
+  };
+  $app.querySelectorAll(".card input, .card select").forEach(el => el.addEventListener("input", showCheck));
+  showCheck();
+
+  document.getElementById("r-defaults").onclick = () => {
+    const map = { "r-res": "reserve", "r-until": "charge_until", "r-max": "max_out", "r-target": "target_grid", "r-start": "start_export", "r-stop": "stop_import", "r-delay": "delay_secs", "r-int": "interval_secs" };
+    for (const [id, k] of Object.entries(map)) document.getElementById(id).value = REG_DEFAULTS[k];
+    showCheck();
+    toast("Empfohlene Werte eingetragen – zum Übernehmen „Speichern“ klicken");
+  };
   document.getElementById("r-save").onclick = () => guarded(async () => {
-    await api("/regulator", { method: "POST", body: {
-      enabled: document.getElementById("r-en").checked, sn: v("r-sn"), main_sn: v("r-main"),
-      reserve: Number(v("r-res")), charge_until: Number(v("r-until")), max_out: Number(v("r-max")),
-      target_grid: Number(v("r-target")), start_export: Number(v("r-start")), stop_import: Number(v("r-stop")),
-      delay_secs: Number(v("r-delay")), interval_secs: Number(v("r-int")),
-    }});
+    const p = showCheck();
+    if (p.length) throw new Error(p[0]);
+    await api("/regulator", { method: "POST", body: form() });
     toast("Regler gespeichert");
     setTimeout(drawStatus, 1500);
   });
@@ -650,22 +769,23 @@ async function renderRegulator() {
   const drawStatus = async () => {
     const el = document.getElementById("reg-status");
     if (!el) { clearInterval(route._timer); return; }
-    const { status: s } = await api("/regulator");
+    const { status: s, config: cfg } = await api("/regulator");
     const i = s.inputs || {};
     const mode = !s.running ? `<span class="act act-unknown">aus</span>`
-      : s.waiting ? `<span class="act act-unknown" title="${esc(s.waiting)}">wartet</span>`
+      : s.waiting ? `<span class="act act-unknown">wartet</span>`
       : s.mode === "charge" ? `<span class="act act-charge">▲ lädt aus Überschuss</span>`
       : (i.batt_w ?? 0) < -10 ? `<span class="act act-discharge">▼ versorgt das Haus</span>`
       : `<span class="act act-idle">● bereit</span>`;
-    el.innerHTML = `<div style="margin-bottom:10px">${mode} ${s.waiting ? `<span class="muted">${esc(s.waiting)}</span>` : ""}</div>
+    el.innerHTML = `<div style="margin-bottom:8px">${mode}</div>
+      <p class="say">${regulatorSentence(s, cfg)}</p>
       ${s.inputs ? `<dl class="kv">
         <dt>Ladestand</dt><dd>${fmtNum(i.soc, " %")}</dd>
-        <dt>Akku (+ lädt / − gibt ab)</dt><dd>${fmtNum(i.batt_w, " W")}</dd>
-        <dt>Zähler (+ Bezug / − Einspeisung)</dt><dd>${fmtNum(i.grid_w, " W")}</dd>
-        <dt>Abgabe-Limit am Gerät</dt><dd>${fmtNum(i.limit_now, " W")}</dd>
-        <dt>Backup-Reserve am Gerät</dt><dd>${fmtNum(i.reserve_now, " %")}</dd>
-        <dt>Hauptsystem-Akku</dt><dd>${fmtNum(i.main_batt_w, " W")}</dd>
-        <dt>Letzter Takt</dt><dd>${fmtTime(s.last_tick)}</dd></dl>` : ""}
+        <dt title="positiv = lädt, negativ = gibt ab">Akku <span class="muted">(+ lädt / − gibt ab)</span></dt><dd>${fmtNum(i.batt_w, " W")}</dd>
+        <dt title="positiv = Bezug aus dem Netz, negativ = Einspeisung">Zähler <span class="muted">(+ Bezug / − Einspeisung)</span></dt><dd>${fmtNum(i.grid_w, " W")}</dd>
+        <dt title="So viel darf das Gerät gerade höchstens abgeben">Abgabe-Limit am Gerät</dt><dd>${fmtNum(i.limit_now, " W")}</dd>
+        <dt title="Liegt die Reserve über dem Ladestand, lädt das Gerät">Backup-Reserve am Gerät</dt><dd>${fmtNum(i.reserve_now, " %")}</dd>
+        <dt>Akku Hauptsystem</dt><dd>${fmtNum(i.main_batt_w, " W")}</dd>
+        <dt>Zuletzt nachgestellt</dt><dd>${fmtTime(s.last_tick)}</dd></dl>` : ""}
       <h2 style="font-size:14px">Letzte Aktionen</h2>
       ${(s.history || []).length ? `<table>${s.history.map(([ts, t]) => `<tr><td style="white-space:nowrap">${fmtTime(ts)}</td><td>${esc(t)}</td></tr>`).join("")}</table>` : `<p class="muted">noch keine</p>`}`;
   };
@@ -673,68 +793,178 @@ async function renderRegulator() {
   route._timer = setInterval(() => guarded(drawStatus), 3000);
 }
 
+/** Zustand des Reglers als ganzer Satz. */
+function regulatorSentence(s, c) {
+  if (!c.enabled) return "Der Regler ist ausgeschaltet und verändert nichts am Gerät. Zum Starten unten „Regler eingeschaltet“ anhaken und speichern.";
+  if (!c.sn) return "Es ist noch kein Speicher ausgewählt.";
+  if (!s.running) return "Der Regler startet gleich …";
+  if (s.waiting) return `Der Regler wartet: ${esc(s.waiting)}`;
+  const i = s.inputs || {};
+  const dry = cache.status.dry_run ? " (Testmodus: es wird nur protokolliert)" : "";
+  if (s.mode === "charge") {
+    return `Es fließt genug Solarstrom ins Netz, deshalb lädt der Speicher bis ${c.charge_until} %. Kommt ${c.delay_secs} s lang mehr als ${c.stop_import} W Bezug auf, hört er auf${dry}.`;
+  }
+  if (i.soc != null && i.soc <= c.reserve) {
+    return `Der Ladestand (${fmtNum(i.soc, " %")}) hat die Mindestreserve von ${c.reserve} % erreicht. Der Speicher gibt nichts mehr ab und wartet, bis mindestens ${c.start_export} W Solarstrom ins Netz fließen${dry}.`;
+  }
+  return `Der Speicher gibt so viel ab, dass der Zähler etwa ${c.target_grid} W zeigt, höchstens ${c.max_out} W. Er lädt, sobald ${c.delay_secs} s lang mindestens ${c.start_export} W ins Netz fließen${dry}.`;
+}
+
 // ---------- Regeln ----------
+
+// Einfache Regel-Vorlagen: Was möchte der Benutzer erreichen?
+const RULE_PRESETS = {
+  outlet: {
+    title: "Steckdose bei niedrigem Ladestand ausschalten",
+    text: "Schaltet einen AC-Ausgang ab, wenn der Akku leer wird, und wieder an, wenn er sich erholt hat. Gut für Verbraucher, die den Speicher nicht ganz leeren sollen.",
+  },
+  min: {
+    title: "Entladegrenze für ein Gerät festhalten",
+    text: "Der Speicher gibt unterhalb dieses Ladestands nichts mehr ab. Die Regel sendet den Wert so lange, bis das Gerät ihn übernommen hat.",
+    cmd: "STREAM Entladegrenze", key: "cmsMinDsgSoc",
+  },
+  max: {
+    title: "Ladegrenze für ein Gerät festhalten",
+    text: "Der Speicher lädt höchstens bis zu diesem Ladestand. Schont den Akku, wenn er nicht ganz voll sein muss.",
+    cmd: "STREAM Ladegrenze", key: "cmsMaxChgSoc",
+  },
+  expert: {
+    title: "Eigene Regel (für Fortgeschrittene)",
+    text: "Freie Auswahl von Befehl, Wert und zurückgelesenem Messwert.",
+  },
+};
+
+/** Erkennt, ob eine gespeicherte Regel zu einer einfachen Vorlage passt. */
+function presetOf(r) {
+  const name = id => (cache.commands.find(c => c.id === id) || {}).name || "";
+  if (r.kind === "keep" && name(r.command_id) === RULE_PRESETS.min.cmd && r.read_key === RULE_PRESETS.min.key) return "min";
+  if (r.kind === "keep" && name(r.command_id) === RULE_PRESETS.max.cmd && r.read_key === RULE_PRESETS.max.key) return "max";
+  const out = /^STREAM AC-Ausgang ([12])$/;
+  const b = name(r.below_command_id).match(out), a = name(r.above_command_id).match(out);
+  if (r.kind === "threshold" && b && a && b[1] === a[1] && r.below_value === "false" && r.above_value === "true") return "outlet";
+  return "expert";
+}
 
 async function renderRules() {
   const rules = await api("/rules");
   const cmdName = id => (cache.commands.find(c => c.id === id) || {}).name || "–";
   const devLabel = sn => { const d = cache.devices.find(x => x.sn === sn); return d ? devName(d) : sn; };
-  const describe = r => r.kind === "keep"
-    ? `„${esc(cmdName(r.command_id))}“ = ${esc(r.value)} halten${r.read_key ? ` (prüft ${esc(r.read_key)})` : ""}`
-    : `≤ ${r.below ?? "–"} %: „${esc(cmdName(r.below_command_id))}“ = ${esc(r.below_value)} · ≥ ${r.above ?? "–"} %: „${esc(cmdName(r.above_command_id))}“ = ${esc(r.above_value)}`;
-  const stateLabel = { ok: "übernommen", sent: "gesendet", rejected: "nicht übernommen", below: "unterhalb", above: "oberhalb", outside: "außerhalb Zeitfenster" };
+  const describe = r => {
+    const p = presetOf(r);
+    if (p === "outlet") {
+      const n = cmdName(r.below_command_id).slice(-1);
+      return `AC-Ausgang ${n} aus bei ≤ ${r.below} %, wieder an ab ≥ ${r.above} %`;
+    }
+    if (p === "min") return `Entladegrenze ${esc(r.value)} % festhalten`;
+    if (p === "max") return `Ladegrenze ${esc(r.value)} % festhalten`;
+    return r.kind === "keep"
+      ? `„${esc(cmdName(r.command_id))}“ = ${esc(r.value)} halten${r.read_key ? ` (prüft ${esc(r.read_key)})` : ""}`
+      : `≤ ${r.below ?? "–"} %: „${esc(cmdName(r.below_command_id))}“ = ${esc(r.below_value)} · ≥ ${r.above ?? "–"} %: „${esc(cmdName(r.above_command_id))}“ = ${esc(r.above_value)}`;
+  };
+  const STATE = {
+    ok: ["übernommen", "ok", "Das Gerät meldet den gewünschten Wert zurück."],
+    sent: ["gesendet", "", "Befehl ist raus, die Bestätigung vom Gerät steht noch aus."],
+    rejected: ["nicht übernommen", "err", "Das Gerät hat den Wert nicht übernommen. Bei Nebengeräten überschreibt das EcoFlow-System eigene Grenzen oft. Die Regel versucht es nur noch stündlich."],
+    below: ["unter der Schwelle", "", "Der Ladestand ist unter die untere Schwelle gefallen, der „aus“-Befehl wurde gesendet."],
+    above: ["über der Schwelle", "", "Der Ladestand liegt über der oberen Schwelle, der „an“-Befehl gilt."],
+    outside: ["wartet auf Zeitfenster", "", "Die Regel ist gerade außerhalb ihres Zeitfensters."],
+  };
+  const stateBadge = s => {
+    const [t, cls, tip] = STATE[s] || [s || "noch nicht gelaufen", "", "Die Regel wurde noch nicht ausgewertet."];
+    return `<span class="badge ${cls}" title="${esc(tip)}">${esc(t)}</span>`;
+  };
 
   $app.innerHTML = `
-    <div class="toolbar"><h1>Regeln</h1><span class="spacer"></span><button id="new-rule">Neue Regel</button></div>
-    ${cache.status.dry_run ? `<div class="notice">Testmodus ist aktiv: Regeln protokollieren nur, was sie tun würden. Umschalten unter <a href="#/settings">Einstellungen</a>.</div>` : ""}
-    <table><tr><th>Name</th><th>Gerät</th><th>Regel</th><th>Zeitfenster</th><th>Status</th><th></th></tr>
+    <div class="toolbar"><h1>Regeln</h1><span class="spacer"></span><button id="new-rule">+ Neue Regel</button></div>
+    ${explain("regeln", "Wozu sind Regeln da?", `
+      <p>Mit Regeln geben Sie <b>jedem Speicher eigene Einstellungen</b>, die die EcoFlow-App nur für das ganze System kennt. ecoflower-home prüft die Regeln laufend und sendet bei Bedarf Befehle.</p>
+      <ul>
+        <li><b>Wert festhalten</b> – z. B. „Küche soll nie unter 40 % entladen“. Ob das Gerät den Wert annimmt, sehen Sie in der Spalte <i>Status</i>.</li>
+        <li><b>Steckdose schalten</b> – z. B. „AC-Ausgang aus bei 20 %, wieder an bei 30 %“.</li>
+        <li>Mit einem <b>Zeitfenster</b> gilt eine Regel nur zu bestimmten Uhrzeiten, z. B. nachts von 22:00 bis 06:00.</li>
+      </ul>
+      <p>Fahren Sie mit der Maus über einen Status, um zu sehen, was er bedeutet.</p>`)}
+    ${dryRunNotice("Jede Regel")}
+    ${rules.length ? `<table><tr><th>Name</th><th>Gerät</th><th>Was die Regel tut</th><th>Wann</th><th>Status</th><th></th></tr>
     ${rules.map(r => `<tr>
-      <td>${esc(r.name)} ${r.enabled ? "" : '<span class="badge">aus</span>'}</td>
+      <td>${esc(r.name)} ${r.enabled ? "" : '<span class="badge" title="Regel ist ausgeschaltet und tut nichts">aus</span>'}</td>
       <td>${esc(devLabel(r.sn))}</td>
       <td>${describe(r)}</td>
-      <td>${r.window_start && r.window_end ? esc(r.window_start + "–" + r.window_end) : "immer"}</td>
-      <td><span class="badge ${r.last_state === "rejected" ? "err" : ""}">${esc(stateLabel[r.last_state] || r.last_state || "–")}</span></td>
-      <td style="white-space:nowrap"><button class="secondary" data-edit="${r.id}">Bearbeiten</button> <button class="danger" data-del="${r.id}">✕</button></td>
-    </tr>`).join("")}</table>
+      <td>${r.window_start && r.window_end ? esc(r.window_start + "–" + r.window_end + " Uhr") : "immer"}</td>
+      <td>${r.enabled ? stateBadge(r.last_state) : "–"}</td>
+      <td style="white-space:nowrap"><button class="secondary small" data-edit="${r.id}">Bearbeiten</button> <button class="danger small" data-del="${r.id}" title="Regel löschen">✕</button></td>
+    </tr>`).join("")}</table>`
+    : `<div class="card empty"><b>Noch keine Regeln.</b><div class="muted">Klicken Sie auf „+ Neue Regel“ und wählen Sie, was Sie erreichen möchten.</div></div>`}
     <div id="editor"></div>`;
 
-  document.getElementById("new-rule").onclick = () => ruleEditor({ kind: "keep", enabled: true });
-  $app.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => ruleEditor(rules.find(r => r.id == b.dataset.edit)));
+  document.getElementById("new-rule").onclick = () => rulePicker();
+  $app.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => {
+    const r = rules.find(x => x.id == b.dataset.edit);
+    ruleEditor(r, presetOf(r));
+  });
   $app.querySelectorAll("[data-del]").forEach(b => b.onclick = () => guarded(async () => {
-    if (!confirm("Regel löschen?")) return;
+    const r = rules.find(x => x.id == b.dataset.del);
+    if (!confirm(`Regel „${r.name}“ löschen?`)) return;
     await api("/rules/" + b.dataset.del, { method: "DELETE" });
     route();
   }));
 }
 
-function ruleEditor(r) {
-  const opts = (sel) => `<option value="">–</option>` + cache.commands.map(c => `<option value="${c.id}" ${c.id === sel ? "selected" : ""}>${esc(c.name)}</option>`).join("");
-  const devOpts = cache.devices.map(d => `<option value="${esc(d.sn)}" ${d.sn === r.sn ? "selected" : ""}>${esc(devName(d))}</option>`).join("");
+/** Schritt 1 einer neuen Regel: Was möchten Sie erreichen? */
+function rulePicker() {
   const el = document.getElementById("editor");
   el.innerHTML = `<div class="card" style="margin-top:20px">
-    <h3>${r.id ? "Regel bearbeiten" : "Neue Regel"}</h3>
-    <div class="row">
-      <div><label>Name</label><input id="r-name" value="${esc(r.name)}"></div>
-      <div><label>Gerät</label><select id="r-sn">${devOpts}</select></div>
-      <div><label>Typ</label><select id="r-kind">
-        <option value="keep" ${r.kind === "keep" ? "selected" : ""}>Wert halten</option>
-        <option value="threshold" ${r.kind === "threshold" ? "selected" : ""}>Schwellwert auf Ladestand</option></select></div>
+    <h3>Neue Regel: Was möchten Sie erreichen?</h3>
+    <div class="presets">${Object.entries(RULE_PRESETS).map(([k, p]) => `
+      <button class="preset ${k === "expert" ? "expert" : ""}" data-preset="${k}"><b>${p.title}</b><span>${p.text}</span></button>`).join("")}
     </div>
-    <div class="row">
-      <div><label>Zeitfenster von (HH:MM, leer = immer)</label><input id="r-ws" value="${esc(r.window_start)}" placeholder="22:00"></div>
-      <div><label>bis</label><input id="r-we" value="${esc(r.window_end)}" placeholder="06:00"></div>
-      <div><label class="checkbox" style="margin-top:30px"><input type="checkbox" id="r-en" ${r.enabled !== false ? "checked" : ""}> aktiv</label></div>
-    </div>
+    <div class="row" style="margin-top:12px"><button class="secondary" id="r-cancel">Abbrechen</button></div></div>`;
+  el.querySelectorAll("[data-preset]").forEach(b => b.onclick = () => ruleEditor({ enabled: true }, b.dataset.preset));
+  document.getElementById("r-cancel").onclick = () => (el.innerHTML = "");
+  el.scrollIntoView({ behavior: "smooth" });
+}
+
+function ruleEditor(r, preset) {
+  const P = RULE_PRESETS[preset];
+  const opts = (sel) => `<option value="">–</option>` + cache.commands.map(c => `<option value="${c.id}" ${c.id === sel ? "selected" : ""}>${esc(c.name)}</option>`).join("");
+  const devOpts = cache.devices.map(d => `<option value="${esc(d.sn)}" ${d.sn === r.sn ? "selected" : ""}>${esc(devName(d))}${d.role === "SLAVE" ? " (Neben)" : d.role === "MASTER" ? " (Haupt)" : ""}</option>`).join("");
+  const outletNo = preset === "outlet" && r.below_command_id ? ((cache.commands.find(c => c.id === r.below_command_id) || {}).name || "").slice(-1) : "1";
+  const el = document.getElementById("editor");
+
+  let body = "";
+  if (preset === "outlet") {
+    body = `<div class="row">
+        <div><label>Welcher Ausgang?</label><select id="p-out">
+          <option value="1" ${outletNo === "1" ? "selected" : ""}>AC-Ausgang 1</option>
+          <option value="2" ${outletNo === "2" ? "selected" : ""}>AC-Ausgang 2</option></select>
+          ${hint("Die Nummer steht auch auf der Gerätekarte in der Übersicht.")}</div>
+        <div><label>Ausschalten bei Ladestand ≤</label><div class="unit-input"><input id="p-below" type="number" min="0" max="100" value="${r.below ?? 20}"><span>%</span></div>
+          ${hint("Fällt der Akku auf diesen Wert, wird der Ausgang abgeschaltet.")}</div>
+        <div><label>Wieder einschalten ab ≥</label><div class="unit-input"><input id="p-above" type="number" min="0" max="100" value="${r.above ?? 30}"><span>%</span></div>
+          ${hint("Erst wenn der Akku wieder so voll ist, geht der Ausgang an. Der Abstand verhindert ständiges Hin- und Herschalten.")}</div>
+      </div>`;
+  } else if (preset === "min" || preset === "max") {
+    body = `<div class="row"><div><label>${preset === "min" ? "Entladegrenze" : "Ladegrenze"}</label>
+        <div class="unit-input"><input id="p-val" type="number" min="0" max="100" value="${esc(r.value || (preset === "min" ? "20" : "90"))}"><span>%</span></div>
+        ${hint(preset === "min" ? "Unter diesem Ladestand gibt der Speicher keinen Strom mehr ab." : "Über diesen Ladestand hinaus wird nicht geladen.")}</div></div>
+      <div class="notice">Ob ein <b>Nebengerät</b> eine eigene Grenze annimmt, entscheidet die EcoFlow-Firmware. Steht nach dem Speichern beim Status „nicht übernommen“,
+        überschreibt das System den Wert. Dann hilft stattdessen die Regel „Steckdose bei niedrigem Ladestand ausschalten“ oder ein eigenes EcoFlow-System für den Speicher.</div>`;
+  } else {
+    body = `
+    <div class="row"><div><label>Typ</label><select id="r-kind">
+        <option value="keep" ${r.kind !== "threshold" ? "selected" : ""}>Wert halten</option>
+        <option value="threshold" ${r.kind === "threshold" ? "selected" : ""}>Schwellwert auf Ladestand</option></select></div></div>
     <div id="r-keep">
-      <div class="muted" style="margin-top:12px">Sendet den Befehl, bis der zurückgelesene Wert dem Sollwert entspricht. Meldet, wenn das Gerät den Wert nicht übernimmt.</div>
+      ${hint("Sendet den Befehl, bis der zurückgelesene Wert dem Sollwert entspricht. Meldet, wenn das Gerät den Wert nicht übernimmt.")}
       <div class="row">
-        <div><label>Befehl</label><select id="r-cmd">${opts(r.command_id)}</select></div>
-        <div><label>Sollwert</label><input id="r-val" value="${esc(r.value)}" placeholder="20"></div>
-        <div><label>Zum Prüfen zurücklesen (Quota)</label><input id="r-read" value="${esc(r.read_key)}" placeholder="cmsMinDsgSoc"></div>
+        <div><label>Befehl</label><select id="r-cmd">${opts(r.command_id)}</select><div class="hint" id="r-cmd-hint"></div></div>
+        <div><label>Sollwert</label><input id="r-val" value="${esc(r.value)}" placeholder="20">${hint("Zahl, oder true/false für an/aus.")}</div>
+        <div><label>Zum Prüfen zurücklesen (Messwert)</label><input id="r-read" value="${esc(r.read_key)}" placeholder="cmsMinDsgSoc">
+          ${hint("Name des Messwerts aus der Geräteseite, z. B. cmsMinDsgSoc. Leer = nicht prüfen, nur einmal senden.")}</div>
       </div>
     </div>
     <div id="r-thr">
-      <div class="muted" style="margin-top:12px">Schaltet einmal, wenn der Ladestand die untere Schwelle erreicht, und erst wieder, wenn er die obere erreicht. Außerhalb des Zeitfensters wird der „oberhalb“-Befehl wiederhergestellt.</div>
+      ${hint("Schaltet einmal, wenn der Ladestand die untere Schwelle erreicht, und erst wieder, wenn er die obere erreicht. Außerhalb des Zeitfensters wird der „oberhalb“-Befehl wiederhergestellt.")}
       <div class="row">
         <div><label>Ladestand ≤ (%)</label><input id="r-below" type="number" value="${r.below ?? ""}"></div>
         <div><label>dann Befehl</label><select id="r-bcmd">${opts(r.below_command_id)}</select></div>
@@ -745,29 +975,79 @@ function ruleEditor(r) {
         <div><label>dann Befehl</label><select id="r-acmd">${opts(r.above_command_id)}</select></div>
         <div><label>mit Wert</label><input id="r-aval" value="${esc(r.above_value)}" placeholder="true"></div>
       </div>
+    </div>`;
+  }
+
+  el.innerHTML = `<div class="card" style="margin-top:20px">
+    <h3>${r.id ? "Regel bearbeiten" : "Neue Regel"}: ${P.title}</h3>
+    ${r.id ? "" : `<div class="muted">${P.text}</div>`}
+    <div class="row">
+      <div><label>Für welchen Speicher?</label><select id="r-sn">${devOpts}</select></div>
+      <div><label>Name <span class="muted">(leer = automatisch)</span></label><input id="r-name" value="${esc(r.name)}" placeholder="wird automatisch vergeben"></div>
     </div>
+    ${body}
+    <details class="advanced" ${r.window_start ? "open" : ""}>
+      <summary>Nur zu bestimmten Uhrzeiten <span class="muted">– optional</span></summary>
+      <div class="row">
+        <div><label>von</label><input id="r-ws" type="time" value="${esc(r.window_start)}"></div>
+        <div><label>bis</label><input id="r-we" type="time" value="${esc(r.window_end)}"></div>
+      </div>
+      ${hint("Leer lassen = Regel gilt immer. Über Mitternacht geht auch, z. B. 22:00 bis 06:00.")}
+    </details>
+    <label class="checkbox" style="margin-top:12px"><input type="checkbox" id="r-en" ${r.enabled !== false ? "checked" : ""}> Regel eingeschaltet</label>
     <div class="row" style="margin-top:16px"><button id="r-save">Speichern</button><button class="secondary" id="r-cancel">Abbrechen</button></div>
   </div>`;
-  const toggle = () => {
-    const k = document.getElementById("r-kind").value;
-    document.getElementById("r-keep").style.display = k === "keep" ? "" : "none";
-    document.getElementById("r-thr").style.display = k === "threshold" ? "" : "none";
-  };
-  document.getElementById("r-kind").onchange = toggle;
-  toggle();
+
   const v = id => document.getElementById(id).value;
   const num = id => (v(id) === "" ? null : Number(v(id)));
+  if (preset === "expert") {
+    const toggle = () => {
+      const k = v("r-kind");
+      document.getElementById("r-keep").style.display = k === "keep" ? "" : "none";
+      document.getElementById("r-thr").style.display = k === "threshold" ? "" : "none";
+    };
+    const cmdHint = () => {
+      const c = cache.commands.find(x => x.id == v("r-cmd"));
+      document.getElementById("r-cmd-hint").textContent = c ? c.description : "";
+    };
+    document.getElementById("r-kind").onchange = toggle;
+    document.getElementById("r-cmd").onchange = cmdHint;
+    toggle(); cmdHint();
+  }
   document.getElementById("r-cancel").onclick = () => (el.innerHTML = "");
   document.getElementById("r-save").onclick = () => guarded(async () => {
-    if (!v("r-name")) throw new Error("Bitte einen Namen eingeben");
-    await api("/rules", { method: "POST", body: {
-      id: r.id || 0, sn: v("r-sn"), name: v("r-name"), enabled: document.getElementById("r-en").checked,
-      kind: v("r-kind"), window_start: v("r-ws"), window_end: v("r-we"),
-      command_id: num("r-cmd"), value: v("r-val"), read_key: v("r-read"),
-      below: num("r-below"), below_command_id: num("r-bcmd"), below_value: v("r-bval"),
-      above: num("r-above"), above_command_id: num("r-acmd"), above_value: v("r-aval"),
-    }});
-    toast("Regel gespeichert");
+    const sn = v("r-sn");
+    if (!sn) throw new Error("Bitte einen Speicher auswählen");
+    const dev = devName(cache.devices.find(d => d.sn === sn) || { sn });
+    const ws = v("r-ws"), we = v("r-we");
+    if (!!ws !== !!we) throw new Error("Für ein Zeitfenster bitte „von“ und „bis“ ausfüllen – oder beide leer lassen");
+    const body = { id: r.id || 0, sn, enabled: document.getElementById("r-en").checked, window_start: ws, window_end: we };
+    const need = name => {
+      const c = cmdByName(name);
+      if (!c) throw new Error(`Befehlsvorlage „${name}“ fehlt. Bitte unter Menü → Befehle wieder anlegen.`);
+      return c.id;
+    };
+    if (preset === "outlet") {
+      const n = v("p-out"), below = num("p-below"), above = num("p-above");
+      if (below == null || above == null) throw new Error("Bitte beide Ladestände eintragen");
+      if (above <= below) throw new Error(`„Wieder einschalten ab“ (${above} %) muss größer sein als „Ausschalten bei“ (${below} %)`);
+      const id = need(`STREAM AC-Ausgang ${n}`);
+      Object.assign(body, { kind: "threshold", name: v("r-name") || `${dev}: Ausgang ${n} aus bei ${below} %`,
+        below, below_command_id: id, below_value: "false", above, above_command_id: id, above_value: "true" });
+    } else if (preset === "min" || preset === "max") {
+      const val = num("p-val");
+      if (val == null || val < 0 || val > 100) throw new Error("Bitte einen Ladestand zwischen 0 und 100 % eintragen");
+      Object.assign(body, { kind: "keep", name: v("r-name") || `${dev}: ${preset === "min" ? "Entladegrenze" : "Ladegrenze"} ${val} %`,
+        command_id: need(P.cmd), value: String(val), read_key: P.key });
+    } else {
+      if (!v("r-name")) throw new Error("Bitte einen Namen eingeben");
+      Object.assign(body, { kind: v("r-kind"), name: v("r-name"),
+        command_id: num("r-cmd"), value: v("r-val"), read_key: v("r-read"),
+        below: num("r-below"), below_command_id: num("r-bcmd"), below_value: v("r-bval"),
+        above: num("r-above"), above_command_id: num("r-acmd"), above_value: v("r-aval") });
+    }
+    await api("/rules", { method: "POST", body });
+    toast(cache.status.dry_run ? "Regel gespeichert – Testmodus: es wird nur protokolliert" : "Regel gespeichert – sie wird beim nächsten Durchlauf geprüft");
     route();
   });
   el.scrollIntoView({ behavior: "smooth" });
@@ -779,7 +1059,9 @@ async function renderCommands() {
   const cmds = cache.commands;
   $app.innerHTML = `
     <div class="toolbar"><h1>Befehlsvorlagen</h1><span class="spacer"></span><button id="new-cmd">Neue Vorlage</button></div>
-    <p class="muted">Platzhalter: <span class="mono">{{sn}}</span> = Seriennummer, <span class="mono">{{value}}</span> = Wert (Zahl, true/false oder Text).</p>
+    ${explain("befehle", "Brauche ich diese Seite?", `<p>Normalerweise <b>nicht</b>. Die Vorlagen für Entladegrenze, Ladegrenze, Backup-Reserve, AC-Ausgänge und Einspeiselimit sind schon angelegt und werden von Regeln, Regler und „Einstellung ändern“ benutzt.
+      Ändern oder löschen Sie sie nur, wenn Sie wissen, was Sie tun – Regeln, die eine gelöschte Vorlage nutzen, funktionieren sonst nicht mehr.</p>
+      <p>Platzhalter in einer Vorlage: <span class="mono">{{sn}}</span> = Seriennummer, <span class="mono">{{value}}</span> = Wert (Zahl, true/false oder Text).</p>`, false)}
     <table><tr><th>Name</th><th>Vorlage</th><th></th></tr>
     ${cmds.map(c => `<tr><td>${esc(c.name)}<div class="muted">${esc(c.description)}</div></td><td class="mono">${esc(c.template)}</td>
       <td style="white-space:nowrap"><button class="secondary" data-edit="${c.id}">Bearbeiten</button> <button class="danger" data-del="${c.id}">✕</button></td></tr>`).join("")}
@@ -811,7 +1093,9 @@ async function renderCommands() {
 
 async function renderEvents() {
   const events = await api("/events?limit=500");
-  $app.innerHTML = `<h1>Ereignisse</h1>${eventsTable(events)}`;
+  $app.innerHTML = `<h1>Ereignisse</h1>
+    ${hint("Hier steht alles, was ecoflower-home getan hat oder im Testmodus getan hätte: gesendete Befehle, Regeln, Regler und Fehler. Gelb = Warnung, Rot = Fehler. Die neuesten Einträge stehen oben.")}
+    <div style="margin-top:12px">${eventsTable(events)}</div>`;
 }
 
 // ---------- Update ----------
@@ -876,6 +1160,7 @@ async function renderSettings() {
         Live-Daten über MQTT empfangen (nötig für den Ladestand der einzelnen Speicher)</label>
       <label class="checkbox" style="margin-top:8px"><input type="checkbox" id="s-dry" ${s.dry_run ? "checked" : ""}>
         Testmodus – Regeln protokollieren nur und senden keine Befehle</label>
+      ${hint("Empfohlen, bis Sie im Ereignisprotokoll gesehen haben, dass Regeln und Regler das Richtige tun würden. Schalter auf den Gerätekarten und „Einstellung ändern“ wirken immer sofort.")}
       <div class="row" style="margin-top:16px"><button id="s-save">Speichern</button></div>
     </div>
 
