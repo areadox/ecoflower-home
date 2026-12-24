@@ -180,6 +180,10 @@ Die Backup-Reserve muss laut Gerät mindestens 3 % über der Entladegrenze liege
 
 Dies ist ein unabhängiges Projekt und steht in keiner Verbindung zu EcoFlow. Die Nutzung erfolgt auf eigene Verantwortung. Falsche Einstellungen an Speichern können den Betrieb beeinträchtigen.
 
+## Unterstützen
+
+Wenn Ihnen das Programm hilft, freue ich mich über einen Kaffee: [ko-fi.com/areadox](https://ko-fi.com/areadox) – freiwillig und ohne Gegenleistung.
+
 ## Lizenz
 
 MIT
