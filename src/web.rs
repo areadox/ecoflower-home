@@ -1,5 +1,7 @@
 //! JSON-API und Auslieferung der Weboberfläche.
 
+use crate::sprache::tr;
+use crate::trf;
 use crate::db::{self, Command, Rule};
 use crate::engine;
 use crate::AppState;
@@ -37,6 +39,7 @@ pub fn router(state: Arc<AppState>) -> Router {
     let api = Router::new()
         .route("/status", get(status))
         .route("/settings", get(get_settings).post(save_settings))
+        .route("/language", post(save_language))
         .route("/devices", get(list_devices))
         .route("/systems", get(list_systems).post(save_system))
         .route("/systems/{id}", delete(delete_system))
@@ -63,12 +66,19 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/update/install", post(update_install));
 
     Router::new()
-        .route("/", get(|| async { static_file("index.html") }))
+        .route("/", get(index))
         .route("/app.js", get(|| async { static_file("app.js") }))
         .route("/style.css", get(|| async { static_file("style.css") }))
         .nest("/api", api)
         .layer(middleware::from_fn_with_state(state.clone(), basic_auth))
         .with_state(state)
+}
+
+/// Startseite: Steht die Sprache auf „automatisch“, richtet sie sich nach dem Browser.
+async fn index(State(s): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    let wanted = headers.get(header::ACCEPT_LANGUAGE).and_then(|v| v.to_str().ok()).unwrap_or("");
+    crate::sprache::browser(&s.db.lock().unwrap(), wanted);
+    static_file("index.html")
 }
 
 fn static_file(name: &str) -> Response {
@@ -78,6 +88,7 @@ fn static_file(name: &str) -> Response {
         "style.css" => (include_str!("../static/style.css"), "text/css; charset=utf-8"),
         _ => return StatusCode::NOT_FOUND.into_response(),
     };
+    let body = crate::sprache::seite(body, include_str!("../static/en.txt"));
     ([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "no-cache")], body).into_response()
 }
 
@@ -103,7 +114,7 @@ async fn basic_auth(State(state): State<Arc<AppState>>, headers: HeaderMap, req:
         Response::builder()
             .status(StatusCode::UNAUTHORIZED)
             .header(header::WWW_AUTHENTICATE, "Basic realm=\"ecoflower-home\"")
-            .body(Body::from("Anmeldung erforderlich"))
+            .body(Body::from(tr("Anmeldung erforderlich", "Sign-in required")))
             .unwrap()
     }
 }
@@ -130,6 +141,7 @@ async fn get_settings(State(s): State<Arc<AppState>>) -> AppResult<Json<Value>> 
     Ok(Json(json!({
         "access_key": st.access_key,
         "secret_key_set": !st.secret_key.is_empty(),
+        "language": crate::sprache::einstellung(&conn),
         "api_url": st.api_url,
         "poll_seconds": st.poll_seconds,
         "dry_run": st.dry_run,
@@ -139,6 +151,18 @@ async fn get_settings(State(s): State<Arc<AppState>>) -> AppResult<Json<Value>> 
         "shelly_password_set": !db::get_setting(&conn, "shelly_password")?.unwrap_or_default().is_empty(),
         "shelly_interval": crate::meter::load_config(&conn).interval_secs,
     })))
+}
+
+#[derive(Deserialize)]
+struct LanguageInput {
+    language: String,
+}
+
+async fn save_language(State(s): State<Arc<AppState>>, Json(i): Json<LanguageInput>) -> AppResult<Json<Value>> {
+    let conn = s.db.lock().unwrap();
+    db::set_setting(&conn, "language", &i.language)?;
+    crate::sprache::laden(&conn);
+    Ok(Json(json!({ "ok": true })))
 }
 
 #[derive(Deserialize)]
@@ -173,7 +197,7 @@ async fn save_settings(State(s): State<Arc<AppState>>, Json(i): Json<SettingsInp
         }
         if let Some(v) = i.dry_run {
             db::set_setting(&conn, "dry_run", if v { "1" } else { "0" })?;
-            db::log_event(&conn, "", "info", if v { "Testmodus eingeschaltet" } else { "Testmodus ausgeschaltet – Regeln senden jetzt echte Befehle" });
+            db::log_event(&conn, "", "info", if v { tr("Testmodus eingeschaltet", "Test mode switched on") } else { tr("Testmodus ausgeschaltet – Regeln senden jetzt echte Befehle", "Test mode switched off – rules now send real commands") });
         }
         if let Some(v) = i.retention_days {
             db::set_setting(&conn, "retention_days", &v.max(1).to_string())?;
@@ -217,7 +241,7 @@ async fn sync_devices(State(s): State<Arc<AppState>>) -> AppResult<Json<Value>> 
             let product = d.product_name.clone().unwrap_or_default();
             if db::upsert_api_device(&conn, &d.sn, &name, &product, d.online.unwrap_or(0) == 1)? {
                 added += 1;
-                db::log_event(&conn, &d.sn, "info", &format!("Neues Gerät gefunden: {name} ({product})"));
+                db::log_event(&conn, &d.sn, "info", &trf!("Neues Gerät gefunden: {name} ({product})", "New device found: {name} ({product})"));
             }
         }
     }
@@ -309,25 +333,25 @@ async fn send_command(
         if raw.get("sn").is_none() {
             raw["sn"] = json!(sn);
         }
-        (raw, "Rohbefehl".to_string())
+        (raw, tr("Rohbefehl", "Raw command").to_string())
     } else {
-        let id = i.command_id.ok_or_else(|| AppError(StatusCode::BAD_REQUEST, "Kein Befehl gewählt".into()))?;
+        let id = i.command_id.ok_or_else(|| AppError(StatusCode::BAD_REQUEST, tr("Kein Befehl gewählt", "No command chosen").into()))?;
         let cmd = {
             let conn = s.db.lock().unwrap();
-            db::get_command(&conn, id)?.ok_or_else(|| AppError(StatusCode::NOT_FOUND, "Befehl nicht gefunden".into()))?
+            db::get_command(&conn, id)?.ok_or_else(|| AppError(StatusCode::NOT_FOUND, tr("Befehl nicht gefunden", "Command not found").into()))?
         };
         let value = i.value.unwrap_or_default();
-        (engine::render_command(&cmd.template, &sn, &value)?, format!("„{}“ = {value}", cmd.name))
+        (engine::render_command(&cmd.template, &sn, &value)?, trf!("„{}“ = {value}", "“{}” = {value}", crate::sprache::befehl(&cmd.name)))
     };
     let result = client.set_quota(payload.clone()).await;
     let conn = s.db.lock().unwrap();
     match result {
         Ok(resp) => {
-            db::log_event(&conn, &sn, "info", &format!("Manuell gesendet: {label}"));
+            db::log_event(&conn, &sn, "info", &trf!("Manuell gesendet: {label}", "Sent manually: {label}"));
             Ok(Json(json!({ "ok": true, "request": payload, "response": resp })))
         }
         Err(e) => {
-            db::log_event(&conn, &sn, "error", &format!("Manuell gesendet: {label} – fehlgeschlagen: {e}"));
+            db::log_event(&conn, &sn, "error", &trf!("Manuell gesendet: {label} – fehlgeschlagen: {e}", "Sent manually: {label} – failed: {e}"));
             Err(AppError(StatusCode::BAD_GATEWAY, e.to_string()))
         }
     }
@@ -350,7 +374,7 @@ struct SystemInput {
 async fn save_system(State(s): State<Arc<AppState>>, Json(i): Json<SystemInput>) -> AppResult<Json<Value>> {
     let name = i.name.trim();
     if name.is_empty() {
-        return Err(AppError(StatusCode::BAD_REQUEST, "Bitte einen Namen eingeben".into()));
+        return Err(AppError(StatusCode::BAD_REQUEST, tr("Bitte einen Namen eingeben", "Please enter a name").into()));
     }
     let conn = s.db.lock().unwrap();
     if i.id > 0 {
@@ -385,7 +409,7 @@ async fn switch_outlet(
     let (cfg_key, quota_key) = match i.outlet {
         1 => ("cfgRelay2Onoff", "relay2Onoff"),
         2 => ("cfgRelay3Onoff", "relay3Onoff"),
-        _ => return Err(AppError(StatusCode::BAD_REQUEST, "Ausgang muss 1 oder 2 sein".into())),
+        _ => return Err(AppError(StatusCode::BAD_REQUEST, tr("Ausgang muss 1 oder 2 sein", "The output must be 1 or 2").into())),
     };
     let client = engine::client(&s)?;
     let payload = json!({
@@ -394,7 +418,7 @@ async fn switch_outlet(
     });
     let result = client.set_quota(payload).await;
     let conn = s.db.lock().unwrap();
-    let label = format!("AC-Ausgang {} {}", i.outlet, if i.on { "eingeschaltet" } else { "ausgeschaltet" });
+    let label = trf!("AC-Ausgang {} {}", "AC output {} {}", i.outlet, if i.on { tr("eingeschaltet", "switched on") } else { tr("ausgeschaltet", "switched off") });
     match result {
         Ok(_) => {
             // Sofort anzeigen; die nächsten Live-Daten bestätigen den Zustand
@@ -405,7 +429,7 @@ async fn switch_outlet(
             Ok(Json(json!({ "ok": true })))
         }
         Err(e) => {
-            db::log_event(&conn, &sn, "error", &format!("{label} – fehlgeschlagen: {e}"));
+            db::log_event(&conn, &sn, "error", &trf!("{label} – fehlgeschlagen: {e}", "{label} – failed: {e}"));
             Err(AppError(StatusCode::BAD_GATEWAY, e.to_string()))
         }
     }
@@ -445,7 +469,7 @@ async fn delete_command(State(s): State<Arc<AppState>>, Path(id): Path<i64>) -> 
         |r| r.get(0),
     )?;
     if used > 0 {
-        return Err(AppError(StatusCode::CONFLICT, "Befehl wird noch von Regeln verwendet".into()));
+        return Err(AppError(StatusCode::CONFLICT, tr("Befehl wird noch von Regeln verwendet", "The command is still used by rules").into()));
     }
     conn.execute("DELETE FROM commands WHERE id=?1", [id])?;
     Ok(Json(json!({ "ok": true })))
@@ -460,12 +484,12 @@ async fn list_rules(State(s): State<Arc<AppState>>) -> AppResult<Json<Value>> {
 
 async fn save_rule(State(s): State<Arc<AppState>>, Json(r): Json<Rule>) -> AppResult<Json<Value>> {
     if r.kind != "keep" && r.kind != "threshold" {
-        return Err(AppError(StatusCode::BAD_REQUEST, "Unbekannter Regeltyp".into()));
+        return Err(AppError(StatusCode::BAD_REQUEST, tr("Unbekannter Regeltyp", "Unknown rule type").into()));
     }
     let id = {
         let conn = s.db.lock().unwrap();
         let id = db::save_rule(&conn, &r)?;
-        db::log_event(&conn, &r.sn, "info", &format!("Regel „{}“ gespeichert", r.name));
+        db::log_event(&conn, &r.sn, "info", &trf!("Regel „{}“ gespeichert", "Rule “{}” saved", r.name));
         id
     };
     s.poll_now.notify_one();
@@ -512,7 +536,7 @@ async fn update_install(State(s): State<Arc<AppState>>) -> AppResult<Json<Value>
         .map_err(|e| AppError(StatusCode::BAD_GATEWAY, e.to_string()))?;
     {
         let conn = s.db.lock().unwrap();
-        db::log_event(&conn, "", "info", &format!("Update auf Version {version} installiert – Neustart"));
+        db::log_event(&conn, "", "info", &trf!("Update auf Version {version} installiert – Neustart", "Update to version {version} installed – restarting"));
     }
     // Antwort zuerst senden, dann den Prozess durch die neue Version ersetzen.
     tokio::spawn(async move {
@@ -644,15 +668,15 @@ async fn regulator_save(
     Json(c): Json<crate::regulator::RegConfig>,
 ) -> AppResult<Json<Value>> {
     if c.enabled && c.sn.is_empty() {
-        return Err(AppError(StatusCode::BAD_REQUEST, "Bitte einen Speicher wählen".into()));
+        return Err(AppError(StatusCode::BAD_REQUEST, tr("Bitte einen Speicher wählen", "Please choose a battery").into()));
     }
     if !(0.0..=100.0).contains(&c.reserve) || !(c.reserve..=100.0).contains(&c.charge_until) {
-        return Err(AppError(StatusCode::BAD_REQUEST, "Reserve und „Laden bis“ müssen zwischen 0 und 100 % liegen, „Laden bis“ über der Reserve".into()));
+        return Err(AppError(StatusCode::BAD_REQUEST, tr("Reserve und „Laden bis“ müssen zwischen 0 und 100 % liegen, „Laden bis“ über der Reserve", "The reserve and “Charge up to” must be between 0 and 100 %, “Charge up to” above the reserve").into()));
     }
     {
         let conn = s.db.lock().unwrap();
         crate::regulator::save_config(&conn, &c)?;
-        db::log_event(&conn, &c.sn, "info", if c.enabled { "Regler gespeichert und eingeschaltet" } else { "Regler ausgeschaltet" });
+        db::log_event(&conn, &c.sn, "info", if c.enabled { tr("Regler gespeichert und eingeschaltet", "Controller saved and switched on") } else { tr("Regler ausgeschaltet", "Controller switched off") });
     }
     s.regulator_restart.notify_one();
     Ok(Json(json!({ "ok": true })))

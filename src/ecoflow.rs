@@ -5,6 +5,8 @@
 //! 2. `accessKey=…&nonce=…&timestamp=…` anhängen
 //! 3. HMAC-SHA256 mit dem Secret Key, als Hex-String in den Header `sign`
 
+use crate::sprache::tr;
+use crate::trf;
 use anyhow::{anyhow, bail, Context, Result};
 use hmac::{Hmac, Mac};
 use rand::Rng;
@@ -52,7 +54,7 @@ fn port_from_any<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<
         Value::String(s) => s.parse().ok(),
         _ => None,
     }
-    .ok_or_else(|| serde::de::Error::custom(format!("ungültiger Port: {v}")))
+    .ok_or_else(|| serde::de::Error::custom(trf!("ungültiger Port: {v}", "invalid port: {v}")))
 }
 
 /// Eine MQTT-Nachricht der Open-API in flache Quota-Schlüssel umwandeln.
@@ -132,13 +134,13 @@ impl EcoFlowClient {
         for (k, v) in headers {
             req = req.header(k, v);
         }
-        let resp = req.send().await.with_context(|| format!("Anfrage an {path} fehlgeschlagen"))?;
+        let resp = req.send().await.with_context(|| trf!("Anfrage an {path} fehlgeschlagen", "Request to {path} failed"))?;
         let status = resp.status();
         let text = resp.text().await?;
         if !status.is_success() {
             bail!("HTTP {status}: {text}");
         }
-        let json: Value = serde_json::from_str(&text).with_context(|| format!("Ungültige Antwort: {text}"))?;
+        let json: Value = serde_json::from_str(&text).with_context(|| trf!("Ungültige Antwort: {text}", "Invalid response: {text}"))?;
         Ok(json)
     }
 
@@ -149,8 +151,8 @@ impl EcoFlowClient {
             _ => String::new(),
         };
         if code != "0" {
-            let msg = json["message"].as_str().unwrap_or("unbekannter Fehler");
-            bail!("EcoFlow-Fehler {code}: {msg}");
+            let msg = json["message"].as_str().unwrap_or(tr("unbekannter Fehler", "unknown error"));
+            bail!("{}", trf!("EcoFlow-Fehler {code}: {msg}", "EcoFlow error {code}: {msg}"));
         }
         Ok(())
     }
@@ -161,7 +163,7 @@ impl EcoFlowClient {
         Self::check_code(&json)?;
         let list = json["data"].clone();
         let devices: Vec<ApiDevice> =
-            serde_json::from_value(list).map_err(|e| anyhow!("Geräteliste nicht lesbar: {e}"))?;
+            serde_json::from_value(list).map_err(|e| anyhow!("{}", trf!("Geräteliste nicht lesbar: {e}", "Device list cannot be read: {e}")))?;
         Ok(devices)
     }
 
@@ -169,7 +171,7 @@ impl EcoFlowClient {
     pub async fn mqtt_certification(&self) -> Result<MqttCertification> {
         let json = self.send(reqwest::Method::GET, "/iot-open/sign/certification", None).await?;
         Self::check_code(&json)?;
-        serde_json::from_value(json["data"].clone()).map_err(|e| anyhow!("MQTT-Zugangsdaten nicht lesbar: {e}"))
+        serde_json::from_value(json["data"].clone()).map_err(|e| anyhow!("{}", trf!("MQTT-Zugangsdaten nicht lesbar: {e}", "MQTT credentials cannot be read: {e}")))
     }
 
     /// Alle Messwerte („Quotas“) eines Geräts.
@@ -181,14 +183,14 @@ impl EcoFlowClient {
         Self::check_code(&json)?;
         match json["data"].clone() {
             Value::Object(m) => Ok(m),
-            _ => bail!("Antwort enthält keine Daten"),
+            _ => bail!("{}", trf!("Antwort enthält keine Daten", "The response contains no data")),
         }
     }
 
     /// Befehl an ein Gerät senden. Gibt die rohe Antwort zurück.
     pub async fn set_quota(&self, command: Value) -> Result<Value> {
         if command.get("sn").and_then(|v| v.as_str()).unwrap_or("").is_empty() {
-            bail!("Befehl enthält keine Seriennummer (sn)");
+            bail!("{}", trf!("Befehl enthält keine Seriennummer (sn)", "The command contains no serial number (sn)"));
         }
         let json = self
             .send(reqwest::Method::PUT, "/iot-open/sign/device/quota", Some(command))

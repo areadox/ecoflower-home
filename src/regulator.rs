@@ -16,6 +16,8 @@
 //! - Die Reserve steht sonst auf min(Mindestreserve, Ladestand), damit das Gerät nie
 //!   von selbst aus dem Netz nachlädt.
 
+use crate::sprache::tr;
+use crate::trf;
 use crate::db;
 use crate::ecoflow::as_f64;
 use crate::engine;
@@ -138,7 +140,7 @@ pub fn decide(cfg: &RegConfig, st: &mut RegState, i: &Inputs) -> (Vec<Action>, O
                     st.last_limit_ts = i.now;
                     actions.push(Action::SetReserve(100.0));
                     st.last_reserve_ts = i.now;
-                    note = Some(format!("Laden gestartet ({export:.0} W Einspeisung seit {} s)", i.now - since));
+                    note = Some(trf!("Laden gestartet ({export:.0} W Einspeisung seit {} s)", "Charging started ({export:.0} W export for {} s)", i.now - since));
                     return (actions, note);
                 }
             } else {
@@ -175,14 +177,14 @@ pub fn decide(cfg: &RegConfig, st: &mut RegState, i: &Inputs) -> (Vec<Action>, O
             let main_discharging = i.main_batt_w.map(|w| -w >= cfg.stop_import).unwrap_or(false);
             let full = i.soc >= cfg.charge_until;
             let stop_reason = if full {
-                Some(format!("Ladestand {:.0} % erreicht", i.soc))
+                Some(trf!("Ladestand {:.0} % erreicht", "charge level {:.0} % reached", i.soc))
             } else if i.grid_w >= cfg.stop_import || main_discharging {
                 let since = *st.stop_since.get_or_insert(i.now);
                 (i.now - since >= cfg.delay_secs).then(|| {
                     if main_discharging {
-                        "Hauptsystem entlädt dafür".to_string()
+                        tr("Hauptsystem entlädt dafür", "main system is discharging for it").to_string()
                     } else {
-                        format!("{:.0} W Netzbezug", i.grid_w)
+                        trf!("{:.0} W Netzbezug", "{:.0} W import from the grid", i.grid_w)
                     }
                 })
             } else {
@@ -194,7 +196,7 @@ pub fn decide(cfg: &RegConfig, st: &mut RegState, i: &Inputs) -> (Vec<Action>, O
                 st.stop_since = None;
                 actions.push(Action::SetReserve(hold_reserve));
                 st.last_reserve_ts = i.now;
-                note = Some(format!("Laden beendet: {reason}"));
+                note = Some(trf!("Laden beendet: {reason}", "Charging ended: {reason}"));
                 return (actions, note);
             }
             // Reserve bleibt oben – erneut senden, falls das Gerät sie nicht übernommen hat
@@ -267,7 +269,7 @@ pub async fn run(state: Arc<AppState>) {
                 let mut s = state.regulator.lock().unwrap();
                 s.running = false;
                 s.mode = None;
-                s.waiting = Some(if cfg.sn.is_empty() { "kein Speicher gewählt".into() } else { "ausgeschaltet".into() });
+                s.waiting = Some(if cfg.sn.is_empty() { tr("kein Speicher gewählt", "no battery chosen").into() } else { tr("ausgeschaltet", "switched off").into() });
             }
             st = RegState::default();
             active_sn.clear();
@@ -293,7 +295,7 @@ pub async fn run(state: Arc<AppState>) {
                     s.last_tick = Some(now);
                 }
                 // Sicherheit: ohne frische Zählerwerte nichts abgeben
-                if st.mode == Mode::Discharge && st.last_limit.unwrap_or(1.0) > 0.0 && reason.contains("Zähler") {
+                if st.mode == Mode::Discharge && st.last_limit.unwrap_or(1.0) > 0.0 && (reason.contains("Zähler") || reason.contains("Meter")) {
                     send(&state, &cfg.sn, &Action::SetLimit(0.0), dry_run, now).await;
                     st.last_limit = Some(0.0);
                     st.last_limit_ts = now;
@@ -313,12 +315,12 @@ pub async fn run(state: Arc<AppState>) {
                 if let Some(n) = note {
                     {
                         let conn = state.db.lock().unwrap();
-                        let prefix = if dry_run { "[Testmodus] " } else { "" };
-                        db::log_event(&conn, &cfg.sn, "info", &format!("{prefix}Regler: {n}"));
+                        let prefix = if dry_run { tr("[Testmodus] ", "[Test mode] ") } else { "" };
+                        db::log_event(&conn, &cfg.sn, "info", &trf!("{prefix}Regler: {n}", "{prefix}Controller: {n}"));
                     }
                     push_history(&state, now, n);
                 } else if prev_mode != st.mode {
-                    push_history(&state, now, format!("Modus: {:?}", st.mode));
+                    push_history(&state, now, trf!("Modus: {:?}", "Mode: {:?}", st.mode));
                 }
                 for a in &actions {
                     send(&state, &cfg.sn, a, dry_run, now).await;
@@ -336,17 +338,17 @@ fn gather(state: &AppState, cfg: &RegConfig, now: i64) -> Result<Inputs, String>
     let meter = state.meter.lock().unwrap().clone();
     let grid = match (meter.ok, meter.power_w, meter.ts) {
         (true, Some(p), Some(ts)) if now - ts <= 20 => p,
-        (false, _, _) | (_, None, _) => return Err("Zähler (Shelly) liefert keine Werte".into()),
-        _ => return Err("Zählerwerte sind veraltet".into()),
+        (false, _, _) | (_, None, _) => return Err(tr("Zähler (Shelly) liefert keine Werte", "Meter (Shelly) provides no values").into()),
+        _ => return Err(tr("Zählerwerte sind veraltet", "Meter values are outdated").into()),
     };
     let conn = state.db.lock().unwrap();
     let q = quotas(&conn, &cfg.sn);
     let num = |m: &Map<String, Value>, k: &str| m.get(k).and_then(as_f64);
     let ts = num(&q, "quota_mqtt_ts").unwrap_or(0.0) as i64;
     if now - ts > 180 {
-        return Err("keine aktuellen MQTT-Daten vom Speicher".into());
+        return Err(tr("keine aktuellen MQTT-Daten vom Speicher", "no current MQTT data from the battery").into());
     }
-    let soc = engine::pick_soc(&q, "").ok_or("Ladestand des Speichers unbekannt")?;
+    let soc = engine::pick_soc(&q, "").ok_or(tr("Ladestand des Speichers unbekannt", "charge level of the battery unknown"))?;
     let main_batt_w = if cfg.main_sn.is_empty() {
         None
     } else {
@@ -365,11 +367,11 @@ fn gather(state: &AppState, cfg: &RegConfig, now: i64) -> Result<Inputs, String>
 
 async fn send(state: &Arc<AppState>, sn: &str, action: &Action, dry_run: bool, now: i64) {
     let (key, value, text) = match action {
-        Action::SetLimit(w) => ("cfgFeedGridModePowLimit", *w, format!("Abgabe-Limit {w:.0} W")),
-        Action::SetReserve(r) => ("cfgBackupReverseSoc", *r, format!("Reserve {r:.0} %")),
+        Action::SetLimit(w) => ("cfgFeedGridModePowLimit", *w, trf!("Abgabe-Limit {w:.0} W", "Output limit {w:.0} W")),
+        Action::SetReserve(r) => ("cfgBackupReverseSoc", *r, trf!("Reserve {r:.0} %", "Reserve {r:.0} %")),
     };
     if dry_run {
-        push_history(state, now, format!("[Testmodus] würde senden: {text}"));
+        push_history(state, now, trf!("[Testmodus] würde senden: {text}", "[Test mode] would send: {text}"));
         return;
     }
     let result = match engine::client(state) {
@@ -379,9 +381,9 @@ async fn send(state: &Arc<AppState>, sn: &str, action: &Action, dry_run: bool, n
     match result {
         Ok(()) => push_history(state, now, text),
         Err(e) => {
-            push_history(state, now, format!("{text} – Fehler: {e}"));
+            push_history(state, now, trf!("{text} – Fehler: {e}", "{text} – error: {e}"));
             let conn = state.db.lock().unwrap();
-            db::log_event(&conn, sn, "error", &format!("Regler: {text} fehlgeschlagen: {e}"));
+            db::log_event(&conn, sn, "error", &trf!("Regler: {text} fehlgeschlagen: {e}", "Controller: {text} failed: {e}"));
         }
     }
 }

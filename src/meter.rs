@@ -8,6 +8,8 @@
 //!
 //! Leistung: positiv = Bezug aus dem Netz, negativ = Einspeisung.
 
+use crate::sprache::tr;
+use crate::trf;
 use crate::db;
 use crate::AppState;
 use anyhow::{anyhow, bail, Result};
@@ -86,10 +88,10 @@ pub fn digest_authorization(www_auth: &str, password: &str, method: &str, uri: &
 
 async fn rpc_get(client: &reqwest::Client, cfg: &MeterConfig, path: &str) -> Result<Value> {
     let url = format!("{}{}", base_url(&cfg.host), path);
-    let resp = client.get(&url).send().await.map_err(|e| anyhow!("Shelly nicht erreichbar ({}): {e}", cfg.host))?;
+    let resp = client.get(&url).send().await.map_err(|e| anyhow!("{}", trf!("Shelly nicht erreichbar ({}): {e}", "Shelly not reachable ({}): {e}", cfg.host)))?;
     let resp = if resp.status() == reqwest::StatusCode::UNAUTHORIZED {
         if cfg.password.is_empty() {
-            bail!("Der Shelly verlangt ein Passwort");
+            bail!("{}", trf!("Der Shelly verlangt ein Passwort", "The Shelly requires a password"));
         }
         let www = resp
             .headers()
@@ -108,14 +110,14 @@ async fn rpc_get(client: &reqwest::Client, cfg: &MeterConfig, path: &str) -> Res
         };
         let r = req.send().await?;
         if r.status() == reqwest::StatusCode::UNAUTHORIZED {
-            bail!("Passwort für den Shelly ist falsch");
+            bail!("{}", trf!("Passwort für den Shelly ist falsch", "The password for the Shelly is wrong"));
         }
         r
     } else {
         resp
     };
     if !resp.status().is_success() {
-        bail!("Shelly antwortet mit {}", resp.status());
+        bail!("{}", trf!("Shelly antwortet mit {}", "Shelly answers with {}", resp.status()));
     }
     Ok(resp.json().await?)
 }
@@ -123,7 +125,7 @@ async fn rpc_get(client: &reqwest::Client, cfg: &MeterConfig, path: &str) -> Res
 /// Einmal lesen. Erkennt die Shelly-Generation über `/shelly`.
 pub async fn read_once(cfg: &MeterConfig) -> Result<MeterStatus> {
     if cfg.host.is_empty() {
-        bail!("Keine IP-Adresse eingetragen");
+        bail!("{}", trf!("Keine IP-Adresse eingetragen", "No IP address entered"));
     }
     let client = reqwest::Client::builder().timeout(Duration::from_secs(5)).build()?;
     let mut status = MeterStatus { configured: true, ok: true, ts: Some(chrono::Utc::now().timestamp()), ..Default::default() };
@@ -170,7 +172,7 @@ pub async fn read_once(cfg: &MeterConfig) -> Result<MeterStatus> {
                 }
             }
             if phases.is_empty() {
-                bail!("Keine Leistungswerte vom Shelly erhalten – ist es ein 3EM?");
+                bail!("{}", trf!("Keine Leistungswerte vom Shelly erhalten – ist es ein 3EM?", "No power values received from the Shelly – is it a 3EM?"));
             }
             status.power_w = Some(phases.iter().sum());
             status.phases = phases;
@@ -189,7 +191,7 @@ pub fn parse_gen1_status(st: &Value) -> Result<(f64, Vec<f64>)> {
     let total = st.get("total_power").and_then(|v| v.as_f64()).or_else(|| (!phases.is_empty()).then(|| phases.iter().sum()));
     match total {
         Some(t) => Ok((t, phases)),
-        None => bail!("Keine Leistungswerte vom Shelly erhalten – ist es ein 3EM?"),
+        None => bail!("{}", trf!("Keine Leistungswerte vom Shelly erhalten – ist es ein 3EM?", "No power values received from the Shelly – is it a 3EM?")),
     }
 }
 
@@ -212,7 +214,7 @@ pub async fn run(state: Arc<AppState>) {
                 let now = st.ts.unwrap_or_default();
                 if last_error.take().is_some() {
                     let conn = state.db.lock().unwrap();
-                    db::log_event(&conn, "", "info", "Stromzähler (Shelly) antwortet wieder");
+                    db::log_event(&conn, "", "info", tr("Stromzähler (Shelly) antwortet wieder", "Electricity meter (Shelly) responds again"));
                 }
                 // Verlauf alle 30 Sekunden speichern
                 if now - last_store >= 30 {
@@ -229,7 +231,7 @@ pub async fn run(state: Arc<AppState>) {
                 let msg = e.to_string();
                 if last_error.as_deref() != Some(msg.as_str()) {
                     let conn = state.db.lock().unwrap();
-                    db::log_event(&conn, "", "warn", &format!("Stromzähler (Shelly): {msg}"));
+                    db::log_event(&conn, "", "warn", &trf!("Stromzähler (Shelly): {msg}", "Electricity meter (Shelly): {msg}"));
                 }
                 let mut m = state.meter.lock().unwrap();
                 m.configured = true;

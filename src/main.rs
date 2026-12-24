@@ -6,6 +6,7 @@ mod engine;
 mod meter;
 mod mqtt;
 mod regulator;
+mod sprache;
 mod update;
 mod web;
 
@@ -42,6 +43,7 @@ async fn main() -> anyhow::Result<()> {
     let web_password = std::env::var("WEB_PASSWORD").ok().filter(|p| !p.is_empty());
 
     let conn = db::open(&db_path)?;
+    sprache::laden(&conn);
     let state = Arc::new(AppState {
         db: Mutex::new(conn),
         poll_now: Notify::new(),
@@ -58,7 +60,7 @@ async fn main() -> anyhow::Result<()> {
     });
 
     if state.web_password.is_none() {
-        tracing::warn!("WEB_PASSWORD ist nicht gesetzt – die Weboberfläche ist ohne Passwort erreichbar");
+        tracing::warn!("{}", trf!("WEB_PASSWORD ist nicht gesetzt – die Weboberfläche ist ohne Passwort erreichbar", "WEB_PASSWORD is not set – the web interface can be reached without a password"));
     }
 
     tokio::spawn(engine::run_poller(state.clone()));
@@ -103,5 +105,5 @@ async fn shutdown_signal() {
         _ = ctrl_c => {}
         _ = term => {}
     }
-    tracing::info!("Wird beendet …");
+    tracing::info!("{}", trf!("Wird beendet …", "Shutting down …"));
 }

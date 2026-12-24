@@ -56,6 +56,24 @@ const dryRunNotice = what => cache.status.dry_run
      Wenn alles passt, schalten Sie den Testmodus unter <a href="#/settings">Menü → Einstellungen</a> aus.</div>`
   : "";
 
+// Die Befehlsnamen stehen auf Deutsch in der Datenbank (Regeln und Vorlagen suchen danach) und werden nur für die Anzeige übersetzt.
+const EN = document.documentElement.lang === "en";
+const COMMANDS_EN = {
+  "STREAM Entladegrenze": "STREAM discharge limit",
+  "Untere Entladegrenze in % (Quota: cmsMinDsgSoc)": "Lower discharge limit in % (quota: cmsMinDsgSoc)",
+  "STREAM Ladegrenze": "STREAM charge limit",
+  "Obere Ladegrenze in % (Quota: cmsMaxChgSoc)": "Upper charge limit in % (quota: cmsMaxChgSoc)",
+  "STREAM Backup-Reserve": "STREAM backup reserve",
+  "Backup-Reserve in %, muss 3 % über der Entladegrenze liegen (Quota: backupReverseSoc)": "Backup reserve in %, must be 3 % above the discharge limit (quota: backupReverseSoc)",
+  "STREAM AC-Ausgang 1": "STREAM AC output 1",
+  "true = an, false = aus (Quota: relay2Onoff)": "true = on, false = off (quota: relay2Onoff)",
+  "STREAM AC-Ausgang 2": "STREAM AC output 2",
+  "true = an, false = aus (Quota: relay3Onoff)": "true = on, false = off (quota: relay3Onoff)",
+  "STREAM Einspeiselimit": "STREAM export limit",
+  "Maximale Abgabeleistung ins Hausnetz in W – ungetestet (Quota: feedGridModePowLimit)": "Maximum output power into the house grid in W – untested (quota: feedGridModePowLimit)",
+};
+const cmdText = s => (EN && COMMANDS_EN[s]) || s || "";
+
 const cmdByName = name => cache.commands.find(c => c.name === name);
 
 async function guarded(fn) {
@@ -365,7 +383,7 @@ async function renderDevice(sn) {
     api(`/devices/${encodeURIComponent(sn)}/history?hours=24`),
     api(`/events?limit=30&sn=${encodeURIComponent(sn)}`),
   ]);
-  const cmdOptions = cache.commands.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+  const cmdOptions = cache.commands.map(c => `<option value="${c.id}">${esc(cmdText(c.name))}</option>`).join("");
   $app.innerHTML = `
     <div class="toolbar"><a href="#/" class="muted">← Übersicht</a></div>
     <h1>${esc(devName(d))} <span class="muted">${esc(d.product)} · ${esc(d.sn)} ${d.role ? "· " + esc(d.role) : ""}</span></h1>
@@ -447,7 +465,7 @@ async function renderDevice(sn) {
     const c = cache.commands.find(x => x.id == document.getElementById("cmd").value);
     if (!c) return;
     const k = cmdKind(c);
-    document.getElementById("cmd-hint").textContent = c.description || "";
+    document.getElementById("cmd-hint").textContent = cmdText(c.description);
     document.getElementById("cmd-value-box").innerHTML = k === "onoff"
       ? `<select id="cmd-value"><option value="true">an</option><option value="false">aus</option></select>`
       : k === "pct" ? `<div class="unit-input"><input id="cmd-value" type="number" min="0" max="100" placeholder="z. B. 20"><span>%</span></div>`
@@ -461,7 +479,7 @@ async function renderDevice(sn) {
     const val = document.getElementById("cmd-value").value;
     if (val === "") throw new Error("Bitte einen Wert eintragen");
     if (c && cmdKind(c) === "pct" && (Number(val) < 0 || Number(val) > 100)) throw new Error("Bitte einen Wert zwischen 0 und 100 % eintragen");
-    if (c && cmdKind(c) === "onoff" && val === "false" && !confirm(`„${c.name}“ an „${devName(d)}“ ausschalten? Angeschlossene Geräte verlieren den Strom.`)) return;
+    if (c && cmdKind(c) === "onoff" && val === "false" && !confirm(`„${cmdText(c.name)}“ an „${devName(d)}“ ausschalten? Angeschlossene Geräte verlieren den Strom.`)) return;
     const r = await api(`/devices/${encodeURIComponent(sn)}/send`, { method: "POST", body: { command_id: Number(c.id), value: val } });
     showResult(r);
     document.getElementById("send-next").style.display = "block";
@@ -847,7 +865,7 @@ function presetOf(r) {
 
 async function renderRules() {
   const rules = await api("/rules");
-  const cmdName = id => (cache.commands.find(c => c.id === id) || {}).name || "–";
+  const cmdName = id => cmdText((cache.commands.find(c => c.id === id) || {}).name) || "–";
   const devLabel = sn => { const d = cache.devices.find(x => x.sn === sn); return d ? devName(d) : sn; };
   const describe = r => {
     const p = presetOf(r);
@@ -926,7 +944,7 @@ function rulePicker() {
 
 function ruleEditor(r, preset) {
   const P = RULE_PRESETS[preset];
-  const opts = (sel) => `<option value="">–</option>` + cache.commands.map(c => `<option value="${c.id}" ${c.id === sel ? "selected" : ""}>${esc(c.name)}</option>`).join("");
+  const opts = (sel) => `<option value="">–</option>` + cache.commands.map(c => `<option value="${c.id}" ${c.id === sel ? "selected" : ""}>${esc(cmdText(c.name))}</option>`).join("");
   const devOpts = cache.devices.map(d => `<option value="${esc(d.sn)}" ${d.sn === r.sn ? "selected" : ""}>${esc(devName(d))}${d.role === "SLAVE" ? " (Neben)" : d.role === "MASTER" ? " (Haupt)" : ""}</option>`).join("");
   const outletNo = preset === "outlet" && r.below_command_id ? ((cache.commands.find(c => c.id === r.below_command_id) || {}).name || "").slice(-1) : "1";
   const el = document.getElementById("editor");
@@ -1008,7 +1026,7 @@ function ruleEditor(r, preset) {
     };
     const cmdHint = () => {
       const c = cache.commands.find(x => x.id == v("r-cmd"));
-      document.getElementById("r-cmd-hint").textContent = c ? c.description : "";
+      document.getElementById("r-cmd-hint").textContent = c ? cmdText(c.description) : "";
     };
     document.getElementById("r-kind").onchange = toggle;
     document.getElementById("r-cmd").onchange = cmdHint;
@@ -1063,7 +1081,7 @@ async function renderCommands() {
       Ändern oder löschen Sie sie nur, wenn Sie wissen, was Sie tun – Regeln, die eine gelöschte Vorlage nutzen, funktionieren sonst nicht mehr.</p>
       <p>Platzhalter in einer Vorlage: <span class="mono">{{sn}}</span> = Seriennummer, <span class="mono">{{value}}</span> = Wert (Zahl, true/false oder Text).</p>`, false)}
     <table><tr><th>Name</th><th>Vorlage</th><th></th></tr>
-    ${cmds.map(c => `<tr><td>${esc(c.name)}<div class="muted">${esc(c.description)}</div></td><td class="mono">${esc(c.template)}</td>
+    ${cmds.map(c => `<tr><td>${esc(cmdText(c.name))}<div class="muted">${esc(cmdText(c.description))}</div></td><td class="mono">${esc(c.template)}</td>
       <td style="white-space:nowrap"><button class="secondary" data-edit="${c.id}">Bearbeiten</button> <button class="danger" data-del="${c.id}">✕</button></td></tr>`).join("")}
     </table><div id="editor"></div>`;
   const edit = c => {
@@ -1143,6 +1161,13 @@ function renderUpdate(u) {
 async function renderSettings() {
   const s = await api("/settings");
   $app.innerHTML = `<h1>Einstellungen</h1>
+    <div class="card" style="margin-bottom:16px">
+      <h3>Sprache / Language</h3>
+      <select id="s-lang">
+        ${[["auto", "Automatisch (Browser)"], ["de", "Deutsch"], ["en", "English"]].map(([v, t]) => `<option value="${v}" ${v === s.language ? "selected" : ""}>${t}</option>`).join("")}
+      </select>
+      ${hint("Gilt auch für neue Einträge im Ereignisprotokoll.")}
+    </div>
     <div class="card">
       <h3>EcoFlow-API</h3>
       <div class="muted">Zugangsdaten von <a href="https://developer-eu.ecoflow.com/" target="_blank" style="color:var(--accent)">developer-eu.ecoflow.com</a> (Access Key / Secret Key).</div>
@@ -1193,6 +1218,10 @@ async function renderSettings() {
     </div>`;
   renderUpdate(await api("/update"));
 
+  document.getElementById("s-lang").onchange = e => guarded(async () => {
+    await api("/language", { method: "POST", body: { language: e.target.value } });
+    location.reload();
+  });
   document.getElementById("m-test").onclick = () => guarded(async () => {
     const out = document.getElementById("m-result");
     out.innerHTML = `<span class="muted">Verbinde …</span>`;

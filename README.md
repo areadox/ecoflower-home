@@ -8,6 +8,8 @@ Ziel: **jedem Speicher eigene Regeln geben**, z. B. eigene Entladegrenzen pro Ge
 
 > ⚠️ **Wichtig:** Ob ein Nebengerät in einem STREAM-Verbund eine eigene Entladegrenze annimmt oder ob das System sie wieder überschreibt, entscheidet die EcoFlow-Firmware. ecoflower-home prüft das automatisch: Nach jedem Befehl liest das Programm den Wert zurück und meldet **„nicht übernommen“**, falls das Gerät ihn nicht übernimmt. Für diesen Fall gibt es die Schwellwert-Regeln (z. B. den AC-Ausgang eines Speichers bei X % abschalten).
 
+**Sprache:** Die Weboberfläche gibt es auf Deutsch und Englisch. Unter **Einstellungen → Sprache / Language** wählen Sie zwischen automatisch (Sprache des Browsers), Deutsch und Englisch. Bereits gespeicherte Einträge im Ereignisprotokoll bleiben, wie sie sind.
+
 ## Funktionen
 
 - **Geräteverwaltung:** Alle Geräte des EcoFlow-Kontos abrufen, Anzeigenamen vergeben, Abfrage pro Gerät an- und ausschalten, Haupt- und Nebengerät erkennen

@@ -4,6 +4,8 @@
 //! vollständigen Werte pro Gerät (z. B. der Ladestand jedes einzelnen Speichers)
 //! kommen über MQTT auf dem Thema `/open/<Konto>/<Seriennummer>/quota`.
 
+use crate::sprache::tr;
+use crate::trf;
 use crate::db;
 use crate::ecoflow::flatten_mqtt_message;
 use crate::engine;
@@ -91,7 +93,7 @@ async fn session(state: &Arc<AppState>) -> Result<()> {
     };
     if !enabled {
         // ausgeschaltet: warten, bis die Einstellungen sich ändern
-        state.mqtt.lock().unwrap().error = Some("ausgeschaltet".into());
+        state.mqtt.lock().unwrap().error = Some(tr("ausgeschaltet", "switched off").into());
         state.mqtt_restart.notified().await;
         return Ok(());
     }
@@ -137,13 +139,13 @@ async fn session(state: &Arc<AppState>) -> Result<()> {
                     st.error = None;
                     drop(st);
                     let conn = state.db.lock().unwrap();
-                    db::log_event(&conn, "", "info", &format!("MQTT verbunden ({} Geräte abonniert)", sns.len()));
+                    db::log_event(&conn, "", "info", &trf!("MQTT verbunden ({} Geräte abonniert)", "MQTT connected ({} devices subscribed)", sns.len()));
                 }
                 Ok(Event::Incoming(Packet::Publish(p))) => {
                     handle_message(state, &p.topic, &p.payload);
                 }
                 Ok(_) => {}
-                Err(e) => bail!("Verbindung getrennt: {e}"),
+                Err(e) => bail!("{}", trf!("Verbindung getrennt: {e}", "Connection lost: {e}")),
             },
             _ = check.tick() => {
                 if enabled_devices(state) != sns {
@@ -167,7 +169,7 @@ fn handle_message(state: &AppState, topic: &str, payload: &[u8]) {
     }
     let (sn, kind) = (parts[3], parts[4]);
     let Ok(msg) = serde_json::from_slice::<Value>(payload) else {
-        tracing::debug!("MQTT: keine JSON-Nachricht auf {topic}");
+        tracing::debug!("{}", trf!("MQTT: keine JSON-Nachricht auf {topic}", "MQTT: no JSON message on {topic}"));
         return;
     };
     let now = chrono::Utc::now().timestamp();
@@ -190,7 +192,7 @@ fn handle_message(state: &AppState, topic: &str, payload: &[u8]) {
             }
             values.insert("quota_mqtt_ts".into(), Value::from(now));
             if let Err(e) = engine::apply_quotas(&conn, sn, &values) {
-                tracing::warn!("MQTT-Werte für {sn} nicht gespeichert: {e}");
+                tracing::warn!("{}", trf!("MQTT-Werte für {sn} nicht gespeichert: {e}", "MQTT values for {sn} not saved: {e}"));
             }
         }
         "status" => {

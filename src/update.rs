@@ -4,6 +4,8 @@
 //! herunterladen → Prüfsumme kontrollieren → Datei neben der laufenden ablegen und
 //! atomar umbenennen → Prozess per `exec` durch die neue Version ersetzen.
 
+use crate::sprache::tr;
+use crate::trf;
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -69,11 +71,11 @@ pub fn is_newer(latest: &str, current: &str) -> bool {
 /// Warum ein Selbst-Update nicht möglich ist (oder None, wenn es geht).
 pub fn update_blocker() -> Option<String> {
     if Path::new("/.dockerenv").exists() || Path::new("/run/.containerenv").exists() {
-        return Some("Läuft in einem Container – bitte das Image neu bauen (git pull, dann compose up -d --build).".into());
+        return Some(tr("Läuft in einem Container – bitte das Image neu bauen (git pull, dann compose up -d --build).", "Runs in a container – please rebuild the image (git pull, then compose up -d --build).").into());
     }
     let exe = match std::env::current_exe() {
         Ok(p) => p,
-        Err(e) => return Some(format!("Programmpfad unbekannt: {e}")),
+        Err(e) => return Some(trf!("Programmpfad unbekannt: {e}", "Program path unknown: {e}")),
     };
     let dir = exe.parent().unwrap_or(Path::new("/"));
     let probe = dir.join(".ecoflower-schreibtest");
@@ -82,8 +84,8 @@ pub fn update_blocker() -> Option<String> {
             let _ = std::fs::remove_file(&probe);
             None
         }
-        Err(_) => Some(format!(
-            "Keine Schreibrechte im Ordner {} – siehe README, Abschnitt „Updates über die Weboberfläche“.",
+        Err(_) => Some(trf!(
+            "Keine Schreibrechte im Ordner {} – siehe README, Abschnitt „Updates über die Weboberfläche“.", "No write permission in the folder {} – see README, section “Updates via the web interface”.",
             dir.display()
         )),
     }
@@ -116,7 +118,7 @@ async fn fetch_latest() -> Result<(GhRelease, Option<GhAsset>)> {
         .unwrap_or_else(|_| format!("https://api.github.com/repos/{REPO}/releases/latest"));
     let resp = http()?.get(&url).header("Accept", "application/vnd.github+json").send().await?;
     if !resp.status().is_success() {
-        bail!("GitHub antwortet mit {}", resp.status());
+        bail!("{}", trf!("GitHub antwortet mit {}", "GitHub answers with {}", resp.status()));
     }
     let rel: GhRelease = resp.json().await?;
     let name = asset_name();
@@ -133,20 +135,20 @@ pub async fn install() -> Result<(String, PathBuf)> {
     let (rel, asset) = fetch_latest().await?;
     let latest = rel.tag_name.trim_start_matches('v').to_string();
     if !is_newer(&latest, CURRENT) {
-        bail!("Version {CURRENT} ist bereits aktuell");
+        bail!("{}", trf!("Version {CURRENT} ist bereits aktuell", "Version {CURRENT} is already up to date"));
     }
-    let asset = asset.ok_or_else(|| anyhow!("Im Release fehlt die Datei {}", asset_name()))?;
+    let asset = asset.ok_or_else(|| anyhow!("{}", trf!("Im Release fehlt die Datei {}", "The file {} is missing in the release", asset_name())))?;
     let sum_asset = rel
         .assets
         .iter()
         .find(|a| a.name == format!("{}.sha256", asset.name))
-        .ok_or_else(|| anyhow!("Im Release fehlt die Prüfsumme {}.sha256", asset.name))?;
+        .ok_or_else(|| anyhow!("{}", trf!("Im Release fehlt die Prüfsumme {}.sha256", "The checksum {}.sha256 is missing in the release", asset.name)))?;
 
     let client = http()?;
     let expected = client.get(&sum_asset.browser_download_url).send().await?.error_for_status()?.text().await?;
     let expected = expected.split_whitespace().next().unwrap_or("").to_lowercase();
     if expected.len() != 64 {
-        bail!("Prüfsummendatei ist ungültig");
+        bail!("{}", trf!("Prüfsummendatei ist ungültig", "The checksum file is invalid"));
     }
     let bytes = client
         .get(&asset.browser_download_url)
@@ -155,15 +157,15 @@ pub async fn install() -> Result<(String, PathBuf)> {
         .error_for_status()?
         .bytes()
         .await
-        .context("Download fehlgeschlagen")?;
+        .context(tr("Download fehlgeschlagen", "Download failed"))?;
     let actual = hex::encode(Sha256::digest(&bytes));
     if actual != expected {
-        bail!("Prüfsumme stimmt nicht – Update abgebrochen");
+        bail!("{}", trf!("Prüfsumme stimmt nicht – Update abgebrochen", "The checksum does not match – update cancelled"));
     }
 
     let exe = std::env::current_exe()?;
     let tmp = exe.with_file_name(".ecoflower-home.neu");
-    std::fs::write(&tmp, &bytes).with_context(|| format!("{} nicht schreibbar", tmp.display()))?;
+    std::fs::write(&tmp, &bytes).with_context(|| trf!("{} nicht schreibbar", "{} is not writable", tmp.display()))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -172,7 +174,7 @@ pub async fn install() -> Result<(String, PathBuf)> {
     // Sicherung der alten Version behalten
     let backup = exe.with_file_name("ecoflower-home.alt");
     let _ = std::fs::copy(&exe, &backup);
-    std::fs::rename(&tmp, &exe).context("Programmdatei konnte nicht ersetzt werden")?;
+    std::fs::rename(&tmp, &exe).context(tr("Programmdatei konnte nicht ersetzt werden", "The program file could not be replaced"))?;
     Ok((latest, exe))
 }
 
@@ -182,12 +184,12 @@ pub fn restart(exe: &Path) -> anyhow::Error {
     use std::os::unix::process::CommandExt;
     let args: Vec<String> = std::env::args().skip(1).collect();
     let err = std::process::Command::new(exe).args(args).exec();
-    anyhow!("Neustart fehlgeschlagen: {err}")
+    anyhow!("{}", trf!("Neustart fehlgeschlagen: {err}", "Restart failed: {err}"))
 }
 
 #[cfg(not(unix))]
 pub fn restart(_exe: &Path) -> anyhow::Error {
-    anyhow!("Neustart wird nur unter Linux unterstützt")
+    anyhow!("{}", trf!("Neustart wird nur unter Linux unterstützt", "Restarting is only supported on Linux"))
 }
 
 #[cfg(test)]

@@ -1,0 +1,382 @@
+# Englische Texte der Weboberfläche (index.html, app.js): deutsches Stück => englisches Stück.
+# An jeder Stelle gilt der längste passende Eintrag. Befehlsnamen in der Datenbank bleiben deutsch
+# (siehe COMMANDS_EN in app.js), deshalb hier nur eindeutige Stücke eintragen.
+<html lang="de"> => <html lang="en">
+>Übersicht</a> => >Overview</a>
+>Grafiken</a> => >Charts</a>
+>Menü ▾< => >Menu ▾<
+>Regler</a> => >Controller</a>
+>Regeln</a> => >Rules</a>
+>Befehle</a> => >Commands</a>
+>Ereignisse</a> => >Events</a>
+>Einstellungen</a> => >Settings</a>
+"de-DE" => "en-GB"
+Testmodus ist an.</b> ${what} schreibt nur ins <a href="#/events">Ereignisprotokoll</a>, was passieren würde, und sendet nichts an die Geräte. => Test mode is on.</b> ${what} only writes to the <a href="#/events">event log</a> what would happen and sends nothing to the devices.
+Wenn alles passt, schalten Sie den Testmodus unter <a href="#/settings">Menü → Einstellungen</a> aus. => If everything is right, switch test mode off under <a href="#/settings">Menu → Settings</a>.
+Live-Daten pro Gerät, ${m.messages} Nachrichten => Live data per device, ${m.messages} messages
+>MQTT verbunden< => >MQTT connected<
+>MQTT getrennt< => >MQTT disconnected<
+${esc(u.latest)} verfügbar => ${esc(u.latest)} available
+Regeln und Regler senden keine Befehle, sie schreiben nur ins Ereignisprotokoll. Klicken zum Umschalten. => Rules and the controller send no commands, they only write to the event log. Click to switch.
+>Testmodus</a> => >Test mode</a>
+Regeln und Regler senden Befehle an die Geräte => Rules and the controller send commands to the devices
+>Regeln aktiv< => >Rules active<
+<h1>Übersicht</h1> => <h1>Overview</h1>
+>Neues System< => >New system<
+>Geräte von EcoFlow abrufen< => >Fetch devices from EcoFlow<
+So lesen Sie die Übersicht => How to read the overview
+<b>Systemwerte</b> zeigen, was das ganze EcoFlow-System meldet. Der gelbe Strich im Balken ist die Entladegrenze. => <b>System values</b> show what the whole EcoFlow system reports. The yellow line in the bar is the discharge limit.
+Jede <b>Gerätekarte</b> zeigt einen einzelnen Speicher: => Each <b>device card</b> shows a single battery:
+▲ lädt</span> => ▲ charging</span>
+▼ entlädt</span> => ▼ discharging</span>
+Fahren Sie mit der Maus darüber, um die Quelle zu sehen. => Move the mouse over it to see the source.
+Mit den <b>Schaltern</b> unten auf der Karte schalten Sie die Steckdosen (AC-Ausgänge) eines Speichers direkt ein und aus. => With the <b>switches</b> at the bottom of the card you switch the sockets (AC outputs) of a battery on and off directly.
+Ein Klick auf eine Karte öffnet das Gerät mit Verlauf, Messwerten und „Einstellung ändern“. => A click on a card opens the device with its history, readings and “Change setting”.
+Eigene Grenzen pro Speicher legen Sie unter <a href="#/rules">Menü → Regeln</a> fest, die automatische Abgabe nach Zähler unter <a href="#/regulator">Menü → Regler</a>. => You set separate limits for each battery under <a href="#/rules">Menu → Rules</a>, and the automatic output based on the meter under <a href="#/regulator">Menu → Controller</a>.
+${r.found} Geräte gefunden, ${r.added} neu => ${r.found} devices found, ${r.added} new
+Name des neuen Systems (z. B. „Bad“): => Name of the new system (e.g. “Bathroom”):
+API-Zugangsdaten eintragen => Enter API credentials
+unter <a href="#/settings">Menü → Einstellungen</a> (Access Key und Secret Key von developer-eu.ecoflow.com) => under <a href="#/settings">Menu → Settings</a> (access key and secret key from developer-eu.ecoflow.com)
+`Geräte abrufen` => `Fetch devices`
+oben rechts auf „Geräte von EcoFlow abrufen“ klicken => click “Fetch devices from EcoFlow” at the top right
+Live-Daten (MQTT) verbinden => Connect live data (MQTT)
+kommt automatisch nach den Zugangsdaten. Ohne MQTT fehlt der Ladestand der einzelnen Speicher. => follows automatically after the credentials. Without MQTT the charge level of the individual batteries is missing.
+Stromzähler eintragen => Enter the electricity meter
+Shelly-IP unter <a href="#/settings">Menü → Einstellungen</a>, nötig für den Regler => Shelly IP under <a href="#/settings">Menu → Settings</a>, needed for the controller
+`Testmodus ausschalten` => `Switch test mode off`
+erst wenn Regeln und Regler im <a href="#/events">Ereignisprotokoll</a> das Richtige tun => only once the rules and the controller do the right thing in the <a href="#/events">event log</a>
+<h3>Erste Schritte</h3> => <h3>First steps</h3>
+<span>Stromzähler</span> => <span>Electricity meter</span>
+<span>Stromzähler ${ => <span>Electricity meter ${
+>nicht erreichbar< => >not reachable<
+"Bezug aus dem Netz" => "Import from the grid"
+"Einspeisung ins Netz" => "Export to the grid"
+"ausgeglichen" => "balanced"
+>veraltet< => >outdated<
+"Gerät" : "Geräte" => "device" : "devices"
+ · von EcoFlow erkannt =>  · detected by EcoFlow
+ · von Hand angelegt =>  · created by hand
+>Umbenennen< => >Rename<
+System entfernen (Geräte bleiben erhalten) => Remove system (devices are kept)
+Noch keine Geräte in diesem System. Ordnen Sie unten auf einer Gerätekarte ein Gerät zu. => No devices in this system yet. Assign a device at the bottom of a device card.
+<h2>Ohne System</h2> => <h2>Without a system</h2>
+Die Zuordnung zu Systemen kommt automatisch über die MQTT-Live-Daten ( => The assignment to systems comes automatically from the MQTT live data (
+Alternativ legen Sie mit „Neues System“ ein System an und ordnen die Geräte unten auf den Karten zu. => Alternatively, create a system with “New system” and assign the devices at the bottom of the cards.
+System, zu dem das Gerät gehört => System the device belongs to
+>automatisch${ => >automatic${
+>kein System< => >no system<
+AC-Ausgang ${n} an „${devName(d)}“ ausschalten? Angeschlossene Geräte verlieren den Strom. => Switch off AC output ${n} on “${devName(d)}”? Connected devices lose power.
+AC-Ausgang ${n} ${on ? "eingeschaltet" : "ausgeschaltet"} => AC output ${n} ${on ? "switched on" : "switched off"}
+Zuordnung gespeichert => Assignment saved
+Neuer Name: => New name:
+System entfernen? Die Geräte bleiben erhalten und werden ggf. automatisch neu zugeordnet. => Remove the system? The devices are kept and may be assigned again automatically.
+Systemwerte${ => System values${
+vom Hauptgerät ${ => from main device ${
+<dt>Netz</dt> => <dt>Grid</dt>
+<dt>Hausverbrauch</dt> => <dt>House consumption</dt>
+<dt>Batterien gesamt</dt> => <dt>Batteries in total</dt>
+<dt>Entladegrenze</dt> => <dt>Discharge limit</dt>
+<dt>Ladegrenze</dt> => <dt>Charge limit</dt>
+<dt>Backup-Reserve</dt> => <dt>Backup reserve</dt>
+text: "lädt" => text: "charging"
+text: "entlädt" => text: "discharging"
+Zustand erst mit MQTT-Live-Daten bekannt => State only known with MQTT live data
+? unbekannt => ? unknown
+title="Quelle: => title="Source:
+<span>AC-Ausgang ${n}</span> => <span>AC output ${n}</span>
+${on === false ? "aus" => ${on === false ? "off"
+title="AC-Ausgang ${n} ${on ? "ausschalten" : "einschalten"}" => title="Switch AC output ${n} ${on ? "off" : "on"}"
+v ? "an" : "aus" => v ? "on" : "off"
+? "Haupt" : => ? "Main" :
+? "Neben" : => ? "Secondary" :
+>pausiert< => >paused<
+">Fehler</span> => ">Error</span>
+Ladestand kommt nur über MQTT => The charge level only comes via MQTT
+<dt>AC-Leistung (Gerät)</dt> => <dt>AC power (device)</dt>
+<dt>Live-Daten (MQTT)</dt> => <dt>Live data (MQTT)</dt>
+<dt>Letzte Abfrage</dt> => <dt>Last query</dt>
+Zu welchem EcoFlow-System das Gerät gehört. „automatisch“ übernimmt die Zuordnung aus der EcoFlow-App. => Which EcoFlow system the device belongs to. “automatic” takes the assignment from the EcoFlow app.
+Gerät nicht gefunden. => Device not found.
+← Übersicht => ← Overview
+<h3>Gerät</h3> => <h3>Device</h3>
+>Anzeigename< => >Display name<
+Quota für den Ladestand <span class="muted">(leer = automatisch) => Quota for the charge level <span class="muted">(empty = automatic)
+Nur ausfüllen, wenn der Ladestand falsch oder gar nicht angezeigt wird. => Only fill this in if the charge level is shown wrongly or not at all.
+ regelmäßig abfragen =>  query regularly
+Ausgeschaltet wird das Gerät nicht mehr abgefragt, und seine Regeln ruhen. => When switched off, the device is no longer queried and its rules are paused.
+>Speichern< => >Save<
+>Jetzt abfragen< => >Query now<
+<h3>Einstellung ändern</h3> => <h3>Change setting</h3>
+Der Befehl geht <b>sofort</b> an das Gerät – auch im Testmodus. Für dauerhafte Werte besser eine <a href=\"#/rules\">Regel</a> anlegen, die den Wert hält. => The command goes to the device <b>immediately</b> – even in test mode. For permanent values it is better to create a <a href=\"#/rules\">rule</a> that keeps the value.
+Was möchten Sie ändern? => What would you like to change?
+>Neuer Wert< => >New value<
+>Senden< => >Send<
+Gesendet. Das Gerät meldet den neuen Wert meist nach einigen Sekunden zurück. Klicken Sie dann links auf „Jetzt abfragen“ und prüfen Sie unten bei den Messwerten, ob er übernommen wurde. => Sent. The device usually reports the new value back after a few seconds. Then click “Query now” on the left and check in the readings below whether it was accepted.
+>Rohbefehl senden <span class="muted">– für Fortgeschrittene< => >Send raw command <span class="muted">– for advanced users<
+Befehl als JSON („sn“ wird ergänzt) => Command as JSON (“sn” is added)
+>Rohbefehl senden</button> => >Send raw command</button>
+Ladestand der letzten 24 Stunden => Charge level over the last 24 hours
+>Letzte Ereignisse< => >Latest events<
+Alle Messwerte (Quotas) <span => All readings (quotas) <span
+.length} Werte</span> => .length} values</span>
+Filtern, z. B. Soc oder relay => Filter, e.g. Soc or relay
+<th>Schlüssel</th><th>Wert</th> => <th>Key</th><th>Value</th>
+toast("Gespeichert") => toast("Saved")
+toast("Aktualisiert") => toast("Updated")
+<option value="true">an</option><option value="false">aus</option> => <option value="true">on</option><option value="false">off</option>
+placeholder="z. B. 20" => placeholder="e.g. 20"
+placeholder="z. B. 600" => placeholder="e.g. 600"
+Zahl, true oder false => Number, true or false
+Bitte einen Wert eintragen => Please enter a value
+Bitte einen Wert zwischen 0 und 100 % eintragen => Please enter a value between 0 and 100 %
+`„${cmdText(c.name)}“ an „${devName(d)}“ ausschalten? Angeschlossene Geräte verlieren den Strom.` => `Switch off “${cmdText(c.name)}” on “${devName(d)}”? Connected devices lose power.`
+toast("Gesendet") => toast("Sent")
+Rohbefehl ist kein gültiges JSON => The raw command is not valid JSON
+Noch nicht genug Messwerte. => Not enough readings yet.
+Türkis: Ladestand · gestrichelt: vom Gerät gemeldete Entladegrenze => Turquoise: charge level · dashed: discharge limit reported by the device
+Keine Ereignisse. => No events.
+<th>Zeit</th><th>Gerät</th><th>Meldung</th> => <th>Time</th><th>Device</th><th>Message</th>
+"6 Std." => "6 hrs"
+"24 Std." => "24 hrs"
+"3 Tage" => "3 days"
+"7 Tage" => "7 days"
+"30 Tage" => "30 days"
+<h1>Grafiken</h1> => <h1>Charts</h1>
+Energie im Zeitraum => Energy in the period
+<th>Speicher</th><th>geladen</th><th>entladen</th> => <th>Battery</th><th>charged</th><th>discharged</th>
+<td>Stromzähler</td><td>Bezug => <td>Electricity meter</td><td>Import
+<td>Einspeisung => <td>Export
+Berechnet aus den Aufzeichnungen (Akkuleistung pro Speicher ab Version 0.0.11). Lücken über 10 Minuten werden nicht mitgezählt. => Calculated from the recordings (battery power per unit from version 0.0.11). Gaps of more than 10 minutes are not counted.
+<h3>Ladestand <span class="muted">in % => <h3>Charge level <span class="muted">in %
+Akkuleistung je Speicher <span class="muted">in W · über 0 = lädt, unter 0 = entlädt => Battery power per unit <span class="muted">in W · above 0 = charging, below 0 = discharging
+<h3>Stromzähler <span class="muted">in W · über 0 = Bezug, unter 0 = Einspeisung => <h3>Electricity meter <span class="muted">in W · above 0 = import, below 0 = export
+Noch keine Aufzeichnung der Akkuleistung – sie wird ab Version 0.0.11 mitgeschrieben. => No recording of the battery power yet – it is recorded from version 0.0.11.
+name: "Zähler" => name: "Meter"
+Keine Daten im gewählten Zeitraum. => No data in the selected period.
+ + " Uhr" =>  + ":00"
+<h1>Regler <span class="muted">für einen einzelnen Speicher => <h1>Controller <span class="muted">for a single battery
+"So funktioniert der Regler" => "How the controller works"
+Der Regler ist für einen Speicher gedacht, der in der EcoFlow-App in einem <b>eigenen System ohne Zähler</b> steckt (z. B. AC Pro Bad). => The controller is meant for a battery that is in a <b>system of its own without a meter</b> in the EcoFlow app (e.g. AC Pro bathroom).
+Er liest alle paar Sekunden den Shelly-Zähler und macht dann genau eines von zwei Dingen: => It reads the Shelly meter every few seconds and then does exactly one of two things:
+<b>Abgeben:</b> Solange der Ladestand über der <i>Mindestreserve</i> liegt, gibt der Speicher so viel ans Haus ab, wie gerade gebraucht wird – höchstens die <i>maximale Abgabe</i>. => <b>Supply:</b> As long as the charge level is above the <i>minimum reserve</i>, the battery supplies the house with as much as is needed at the moment – at most the <i>maximum output</i>.
+<b>Laden:</b> Nur wenn genug Solarstrom ins Netz fließt (<i>Laden ab Einspeisung</i>), lädt er. Sobald dafür Netzstrom oder Strom aus dem Hauptsystem nötig wäre, hört er wieder auf. => <b>Charge:</b> It only charges when enough solar power flows into the grid (<i>Charge from export of</i>). As soon as this would need power from the grid or from the main system, it stops again.
+Aus dem Netz lädt der Regler nie. In den meisten Fällen reichen die drei Werte unter „Grundeinstellungen“. Die Feinabstimmung brauchen Sie nur, wenn etwas nicht rund läuft. => The controller never charges from the grid. In most cases the three values under “Basic settings” are enough. You only need the fine tuning if something does not run smoothly.
+dryRunNotice("Der Regler") => dryRunNotice("The controller")
+<b>Kein Stromzähler eingerichtet.</b> Ohne Zähler weiß der Regler nicht, was das Haus braucht. Tragen Sie zuerst unter <a href="#/settings">Menü → Einstellungen</a> den Shelly ein. => <b>No electricity meter set up.</b> Without a meter the controller does not know what the house needs. First enter the Shelly under <a href="#/settings">Menu → Settings</a>.
+1. Speicher auswählen => 1. Choose battery
+Welcher Speicher soll geregelt werden? => Which battery should be controlled?
+– bitte wählen – => – please choose –
+Der Speicher, der im eigenen EcoFlow-System ohne Zähler steckt. => The battery that is in its own EcoFlow system without a meter.
+Hauptgerät des anderen Systems => Main device of the other system
+– keins – => – none –
+Wenn Sie hier Ihr großes System wählen, hört der Regler auf zu laden, sobald das große System dafür seinen Akku leert. So wird kein Strom zwischen den Speichern hin- und hergeschoben. => If you choose your large system here, the controller stops charging as soon as the large system drains its battery for it. This way no power is moved back and forth between the batteries.
+2. Grundeinstellungen => 2. Basic settings
+"Mindestreserve" => "Minimum reserve"
+Unter diesem Ladestand gibt der Speicher nichts mehr ab. Der Rest bleibt für Stromausfälle. => Below this charge level the battery supplies nothing any more. The rest is kept for power cuts.
+"Laden bis" => "Charge up to"
+Bis zu diesem Ladestand wird aus Überschuss geladen. => Surplus is used for charging up to this charge level.
+"Höchstens abgeben" => "Supply at most"
+Mehr gibt der Speicher nie ans Haus ab, auch wenn das Haus mehr braucht. Beim AC Pro sind 600–800 W üblich. => The battery never supplies the house with more, even if the house needs more. 600–800 W is usual for the AC Pro.
+Feinabstimmung <span class="muted">– nur ändern, wenn etwas nicht rund läuft => Fine tuning <span class="muted">– only change this if something does not run smoothly
+"Ziel am Zähler" => "Target at the meter"
+Der Regler versucht, den Zähler auf diesem Wert zu halten. Ein kleiner Bezug (z. B. 20 W) verhindert, dass Akkustrom ins Netz fließt. => The controller tries to keep the meter at this value. A small import (e.g. 20 W) prevents battery power from flowing into the grid.
+"Laden ab Einspeisung" => "Charge from export of"
+So viel Solarstrom muss ins Netz fließen, bevor das Laden startet. Der AC Pro lädt immer mit ca. 1050 W, darum lohnt es sich erst ab etwa 800 W. => This much solar power must flow into the grid before charging starts. The AC Pro always charges with about 1050 W, so it is only worthwhile from about 800 W.
+"Laden stoppen ab Bezug" => "Stop charging from import of"
+Zieht das Haus beim Laden mehr als diesen Wert aus dem Netz (oder leert das Hauptsystem dafür seinen Akku), hört das Laden auf. => If the house draws more than this from the grid while charging (or the main system drains its battery for it), charging stops.
+"Wartezeit" => "Waiting time"
+So lange muss ein Zustand anhalten, bevor das Laden startet oder stoppt. Verhindert ständiges Ein- und Ausschalten bei Wolken. => A state must last this long before charging starts or stops. Prevents constant switching on and off when it is cloudy.
+"Regeltakt" => "Control interval"
+Wie oft der Regler nachstellt. Schwanken Ihre beiden Systeme gegeneinander, erhöhen Sie auf 20–30 s. => How often the controller readjusts. If your two systems swing against each other, increase it to 20–30 s.
+Empfohlene Werte eintragen< => Enter recommended values<
+3. Einschalten => 3. Switch on
+ Regler eingeschaltet</label> =>  Controller switched on</label>
+Ausgeschaltet verändert der Regler nichts am Gerät. Die Werte bleiben gespeichert. => When switched off, the controller changes nothing on the device. The values stay saved.
+Was macht der Regler gerade? => What is the controller doing?
+Wird geladen … => Loading …
+Bitte zuerst einen Speicher auswählen. => Please choose a battery first.
+Geregelter Speicher und Hauptgerät dürfen nicht dasselbe Gerät sein. => The controlled battery and the main device must not be the same device.
+Ladestände müssen zwischen 0 und 100 % liegen. => Charge levels must be between 0 and 100 %.
+„Laden bis“ (${f.charge_until} %) muss über der Mindestreserve (${f.reserve} %) liegen, sonst gibt es nichts zum Abgeben. => “Charge up to” (${f.charge_until} %) must be above the minimum reserve (${f.reserve} %), otherwise there is nothing to supply.
+„Höchstens abgeben“ muss größer als 0 W sein. => “Supply at most” must be greater than 0 W.
+Der Regeltakt sollte mindestens 5 Sekunden betragen. => The control interval should be at least 5 seconds.
+Empfohlene Werte eingetragen – zum Übernehmen „Speichern“ klicken => Recommended values entered – click “Save” to apply them
+Regler gespeichert => Controller saved
+act-unknown">aus</span> => act-unknown">off</span>
+act-unknown">wartet</span> => act-unknown">waiting</span>
+▲ lädt aus Überschuss => ▲ charging from surplus
+▼ versorgt das Haus => ▼ supplying the house
+● bereit => ● ready
+<dt>Ladestand</dt> => <dt>Charge level</dt>
+positiv = lädt, negativ = gibt ab => positive = charging, negative = supplying
+>Akku <span class="muted">(+ lädt / − gibt ab) => >Battery <span class="muted">(+ charging / − supplying)
+positiv = Bezug aus dem Netz, negativ = Einspeisung => positive = import from the grid, negative = export
+>Zähler <span class="muted">(+ Bezug / − Einspeisung) => >Meter <span class="muted">(+ import / − export)
+So viel darf das Gerät gerade höchstens abgeben => This is the most the device may supply at the moment
+>Abgabe-Limit am Gerät< => >Output limit on the device<
+Liegt die Reserve über dem Ladestand, lädt das Gerät => If the reserve is above the charge level, the device charges
+>Backup-Reserve am Gerät< => >Backup reserve on the device<
+>Akku Hauptsystem< => >Battery of the main system<
+>Zuletzt nachgestellt< => >Last adjusted<
+>Letzte Aktionen< => >Latest actions<
+>noch keine< => >none yet<
+Der Regler ist ausgeschaltet und verändert nichts am Gerät. Zum Starten unten „Regler eingeschaltet“ anhaken und speichern. => The controller is switched off and changes nothing on the device. To start it, tick “Controller switched on” below and save.
+Es ist noch kein Speicher ausgewählt. => No battery has been chosen yet.
+Der Regler startet gleich … => The controller is about to start …
+Der Regler wartet: => The controller is waiting:
+ (Testmodus: es wird nur protokolliert) =>  (test mode: only logged)
+Es fließt genug Solarstrom ins Netz, deshalb lädt der Speicher bis ${c.charge_until} %. Kommt ${c.delay_secs} s lang mehr als ${c.stop_import} W Bezug auf, hört er auf${dry}. => Enough solar power flows into the grid, so the battery is charging up to ${c.charge_until} %. If more than ${c.stop_import} W are imported for ${c.delay_secs} s, it stops${dry}.
+Der Ladestand (${fmtNum(i.soc, " %")}) hat die Mindestreserve von ${c.reserve} % erreicht. Der Speicher gibt nichts mehr ab und wartet, bis mindestens ${c.start_export} W Solarstrom ins Netz fließen${dry}. => The charge level (${fmtNum(i.soc, " %")}) has reached the minimum reserve of ${c.reserve} %. The battery supplies nothing any more and waits until at least ${c.start_export} W of solar power flow into the grid${dry}.
+Der Speicher gibt so viel ab, dass der Zähler etwa ${c.target_grid} W zeigt, höchstens ${c.max_out} W. Er lädt, sobald ${c.delay_secs} s lang mindestens ${c.start_export} W ins Netz fließen${dry}. => The battery supplies enough for the meter to show about ${c.target_grid} W, at most ${c.max_out} W. It charges as soon as at least ${c.start_export} W flow into the grid for ${c.delay_secs} s${dry}.
+Steckdose bei niedrigem Ladestand ausschalten" => Switch socket off at a low charge level"
+Schaltet einen AC-Ausgang ab, wenn der Akku leer wird, und wieder an, wenn er sich erholt hat. Gut für Verbraucher, die den Speicher nicht ganz leeren sollen. => Switches an AC output off when the battery runs low and on again once it has recovered. Good for appliances that should not drain the battery completely.
+Entladegrenze für ein Gerät festhalten => Keep the discharge limit of a device
+Der Speicher gibt unterhalb dieses Ladestands nichts mehr ab. Die Regel sendet den Wert so lange, bis das Gerät ihn übernommen hat. => Below this charge level the battery supplies nothing any more. The rule sends the value until the device has accepted it.
+Ladegrenze für ein Gerät festhalten => Keep the charge limit of a device
+Der Speicher lädt höchstens bis zu diesem Ladestand. Schont den Akku, wenn er nicht ganz voll sein muss. => The battery charges at most up to this charge level. Protects the battery if it does not have to be completely full.
+Eigene Regel (für Fortgeschrittene) => Custom rule (for advanced users)
+Freie Auswahl von Befehl, Wert und zurückgelesenem Messwert. => Free choice of command, value and reading to check.
+`AC-Ausgang ${n} aus bei ≤ ${r.below} %, wieder an ab ≥ ${r.above} %` => `AC output ${n} off at ≤ ${r.below} %, on again from ≥ ${r.above} %`
+`Entladegrenze ${esc(r.value)} % festhalten` => `Keep discharge limit at ${esc(r.value)} %`
+`Ladegrenze ${esc(r.value)} % festhalten` => `Keep charge limit at ${esc(r.value)} %`
+`„${esc(cmdName(r.command_id))}“ = ${esc(r.value)} halten${r.read_key ? ` (prüft ${esc(r.read_key)})` : ""}` => `Keep “${esc(cmdName(r.command_id))}” = ${esc(r.value)}${r.read_key ? ` (checks ${esc(r.read_key)})` : ""}`
+„${esc(cmdName(r.below_command_id))}“ => “${esc(cmdName(r.below_command_id))}”
+„${esc(cmdName(r.above_command_id))}“ => “${esc(cmdName(r.above_command_id))}”
+"übernommen" => "accepted"
+Das Gerät meldet den gewünschten Wert zurück. => The device reports the desired value back.
+"gesendet" => "sent"
+Befehl ist raus, die Bestätigung vom Gerät steht noch aus. => The command has been sent, the confirmation from the device is still pending.
+"nicht übernommen" => "not accepted"
+Das Gerät hat den Wert nicht übernommen. Bei Nebengeräten überschreibt das EcoFlow-System eigene Grenzen oft. Die Regel versucht es nur noch stündlich. => The device did not accept the value. With secondary devices the EcoFlow system often overwrites separate limits. The rule now only tries once an hour.
+"unter der Schwelle" => "below the threshold"
+Der Ladestand ist unter die untere Schwelle gefallen, der „aus“-Befehl wurde gesendet. => The charge level has fallen below the lower threshold, the “off” command was sent.
+"über der Schwelle" => "above the threshold"
+Der Ladestand liegt über der oberen Schwelle, der „an“-Befehl gilt. => The charge level is above the upper threshold, the “on” command applies.
+"wartet auf Zeitfenster" => "waiting for time window"
+Die Regel ist gerade außerhalb ihres Zeitfensters. => The rule is currently outside its time window.
+"noch nicht gelaufen" => "has not run yet"
+Die Regel wurde noch nicht ausgewertet. => The rule has not been evaluated yet.
+<h1>Regeln</h1> => <h1>Rules</h1>
+>+ Neue Regel< => >+ New rule<
+"Wozu sind Regeln da?" => "What are rules for?"
+Mit Regeln geben Sie <b>jedem Speicher eigene Einstellungen</b>, die die EcoFlow-App nur für das ganze System kennt. ecoflower-home prüft die Regeln laufend und sendet bei Bedarf Befehle. => With rules you give <b>each battery its own settings</b>, which the EcoFlow app only knows for the whole system. ecoflower-home checks the rules continuously and sends commands when needed.
+<b>Wert festhalten</b> – z. B. „Küche soll nie unter 40 % entladen“. Ob das Gerät den Wert annimmt, sehen Sie in der Spalte <i>Status</i>. => <b>Keep a value</b> – e.g. “The kitchen should never discharge below 40 %”. The <i>Status</i> column shows whether the device accepts the value.
+<b>Steckdose schalten</b> – z. B. „AC-Ausgang aus bei 20 %, wieder an bei 30 %“. => <b>Switch a socket</b> – e.g. “AC output off at 20 %, on again at 30 %”.
+Mit einem <b>Zeitfenster</b> gilt eine Regel nur zu bestimmten Uhrzeiten, z. B. nachts von 22:00 bis 06:00. => With a <b>time window</b> a rule only applies at certain times, e.g. at night from 22:00 to 06:00.
+Fahren Sie mit der Maus über einen Status, um zu sehen, was er bedeutet. => Move the mouse over a status to see what it means.
+dryRunNotice("Jede Regel") => dryRunNotice("Every rule")
+<th>Name</th><th>Gerät</th><th>Was die Regel tut</th><th>Wann</th> => <th>Name</th><th>Device</th><th>What the rule does</th><th>When</th>
+Regel ist ausgeschaltet und tut nichts">aus< => The rule is switched off and does nothing">off<
+ + r.window_end + " Uhr") : "immer" =>  + r.window_end) : "always"
+>Bearbeiten< => >Edit<
+title="Regel löschen" => title="Delete rule"
+<b>Noch keine Regeln.</b> => <b>No rules yet.</b>
+Klicken Sie auf „+ Neue Regel“ und wählen Sie, was Sie erreichen möchten. => Click “+ New rule” and choose what you want to achieve.
+Regel „${r.name}“ löschen? => Delete rule “${r.name}”?
+Neue Regel: Was möchten Sie erreichen? => New rule: what would you like to achieve?
+>Abbrechen< => >Cancel<
+" (Neben)" => " (secondary)"
+" (Haupt)" => " (main)"
+Welcher Ausgang? => Which output?
+>AC-Ausgang 1</option> => >AC output 1</option>
+>AC-Ausgang 2</option> => >AC output 2</option>
+Die Nummer steht auch auf der Gerätekarte in der Übersicht. => The number is also shown on the device card in the overview.
+Ausschalten bei Ladestand ≤ => Switch off at charge level ≤
+Fällt der Akku auf diesen Wert, wird der Ausgang abgeschaltet. => If the battery falls to this value, the output is switched off.
+Wieder einschalten ab ≥ => Switch on again from ≥
+Erst wenn der Akku wieder so voll ist, geht der Ausgang an. Der Abstand verhindert ständiges Hin- und Herschalten. => The output only comes on when the battery is this full again. The gap prevents constant switching back and forth.
+? "Entladegrenze" : "Ladegrenze" => ? "Discharge limit" : "Charge limit"
+Unter diesem Ladestand gibt der Speicher keinen Strom mehr ab. => Below this charge level the battery supplies no more power.
+Über diesen Ladestand hinaus wird nicht geladen. => It is not charged beyond this charge level.
+Ob ein <b>Nebengerät</b> eine eigene Grenze annimmt, entscheidet die EcoFlow-Firmware. Steht nach dem Speichern beim Status „nicht übernommen“, => The EcoFlow firmware decides whether a <b>secondary device</b> accepts a limit of its own. If the status shows “not accepted” after saving,
+überschreibt das System den Wert. Dann hilft stattdessen die Regel „Steckdose bei niedrigem Ladestand ausschalten“ oder ein eigenes EcoFlow-System für den Speicher. => the system overwrites the value. In that case use the rule “Switch socket off at a low charge level” instead, or a separate EcoFlow system for the battery.
+<label>Typ</label> => <label>Type</label>
+>Wert halten< => >Keep value<
+>Schwellwert auf Ladestand< => >Threshold on the charge level<
+Sendet den Befehl, bis der zurückgelesene Wert dem Sollwert entspricht. Meldet, wenn das Gerät den Wert nicht übernimmt. => Sends the command until the value read back matches the target value. Reports if the device does not accept the value.
+<label>Befehl</label> => <label>Command</label>
+<label>Sollwert</label> => <label>Target value</label>
+Zahl, oder true/false für an/aus. => Number, or true/false for on/off.
+Zum Prüfen zurücklesen (Messwert) => Read back to check (reading)
+Name des Messwerts aus der Geräteseite, z. B. cmsMinDsgSoc. Leer = nicht prüfen, nur einmal senden. => Name of the reading from the device page, e.g. cmsMinDsgSoc. Empty = do not check, send only once.
+Schaltet einmal, wenn der Ladestand die untere Schwelle erreicht, und erst wieder, wenn er die obere erreicht. Außerhalb des Zeitfensters wird der „oberhalb“-Befehl wiederhergestellt. => Switches once when the charge level reaches the lower threshold, and only again when it reaches the upper one. Outside the time window the “above” command is restored.
+<label>Ladestand ≤ (%)</label> => <label>Charge level ≤ (%)</label>
+<label>Ladestand ≥ (%)</label> => <label>Charge level ≥ (%)</label>
+<label>dann Befehl</label> => <label>then command</label>
+<label>mit Wert</label> => <label>with value</label>
+"Regel bearbeiten" : "Neue Regel" => "Edit rule" : "New rule"
+Für welchen Speicher? => For which battery?
+Name <span class="muted">(leer = automatisch) => Name <span class="muted">(empty = automatic)
+wird automatisch vergeben => is assigned automatically
+Nur zu bestimmten Uhrzeiten => Only at certain times
+<label>von</label> => <label>from</label>
+<label>bis</label> => <label>to</label>
+Leer lassen = Regel gilt immer. Über Mitternacht geht auch, z. B. 22:00 bis 06:00. => Leave empty = the rule always applies. Past midnight works too, e.g. 22:00 to 06:00.
+ Regel eingeschaltet</label> =>  Rule switched on</label>
+Bitte einen Speicher auswählen" => Please choose a battery"
+Für ein Zeitfenster bitte „von“ und „bis“ ausfüllen – oder beide leer lassen => For a time window please fill in “from” and “to” – or leave both empty
+Befehlsvorlage „${name}“ fehlt. Bitte unter Menü → Befehle wieder anlegen. => The command template “${name}” is missing. Please create it again under Menu → Commands.
+Bitte beide Ladestände eintragen => Please enter both charge levels
+„Wieder einschalten ab“ (${above} %) muss größer sein als „Ausschalten bei“ (${below} %) => “Switch on again from” (${above} %) must be greater than “Switch off at” (${below} %)
+${dev}: Ausgang ${n} aus bei ${below} % => ${dev}: output ${n} off at ${below} %
+Bitte einen Ladestand zwischen 0 und 100 % eintragen => Please enter a charge level between 0 and 100 %
+Bitte einen Namen eingeben => Please enter a name
+Regel gespeichert – Testmodus: es wird nur protokolliert => Rule saved – test mode: only logged
+Regel gespeichert – sie wird beim nächsten Durchlauf geprüft => Rule saved – it will be checked in the next run
+<h1>Befehlsvorlagen</h1> => <h1>Command templates</h1>
+>Neue Vorlage< => >New template<
+"Brauche ich diese Seite?" => "Do I need this page?"
+Normalerweise <b>nicht</b>. Die Vorlagen für Entladegrenze, Ladegrenze, Backup-Reserve, AC-Ausgänge und Einspeiselimit sind schon angelegt und werden von Regeln, Regler und „Einstellung ändern“ benutzt. => Normally <b>not</b>. The templates for the discharge limit, charge limit, backup reserve, AC outputs and export limit already exist and are used by the rules, the controller and “Change setting”.
+Ändern oder löschen Sie sie nur, wenn Sie wissen, was Sie tun – Regeln, die eine gelöschte Vorlage nutzen, funktionieren sonst nicht mehr. => Only change or delete them if you know what you are doing – rules that use a deleted template will no longer work.
+Platzhalter in einer Vorlage: => Placeholders in a template:
+= Seriennummer, => = serial number,
+= Wert (Zahl, true/false oder Text). => = value (number, true/false or text).
+<th>Vorlage</th> => <th>Template</th>
+<label>Beschreibung</label> => <label>Description</label>
+<label>Vorlage (JSON)</label> => <label>Template (JSON)</label>
+Vorlage löschen? => Delete template?
+<h1>Ereignisse</h1> => <h1>Events</h1>
+Hier steht alles, was ecoflower-home getan hat oder im Testmodus getan hätte: gesendete Befehle, Regeln, Regler und Fehler. Gelb = Warnung, Rot = Fehler. Die neuesten Einträge stehen oben. => This lists everything ecoflower-home has done or would have done in test mode: commands sent, rules, controller and errors. Yellow = warning, red = error. The newest entries are at the top.
+<dt>Installiert</dt> => <dt>Installed</dt>
+<dt>Neueste Version</dt> => <dt>Latest version</dt>
+<dt>Zuletzt geprüft</dt> => <dt>Last checked</dt>
+Prüfung fehlgeschlagen: => Check failed:
+Update verfügbar, aber nicht automatisch installierbar: => Update available, but it cannot be installed automatically:
+Was ist neu? => What's new?
+>Nach Updates suchen< => >Check for updates<
+Update auf ${esc(u.latest)} installieren => Install update to ${esc(u.latest)}
+Sie verwenden die neueste Version. => You are using the latest version.
+Update auf Version ${u.latest} installieren? Das Programm startet danach neu. => Install the update to version ${u.latest}? The program restarts afterwards.
+Wird heruntergeladen … => Downloading …
+Neustart … => Restarting …
+Update auf ${r.version} abgeschlossen => Update to ${r.version} finished
+Neustart dauert ungewöhnlich lange – bitte Seite neu laden => The restart is taking unusually long – please reload the page
+<h1>Einstellungen</h1> => <h1>Settings</h1>
+<h3>EcoFlow-API</h3> => <h3>EcoFlow API</h3>
+Zugangsdaten von <a => Credentials from <a
+>gespeichert< => >saved<
+"unverändert lassen" => "leave unchanged"
+<label>API-Adresse</label> => <label>API address</label>
+Abfrage-Intervall (Sekunden, min. 10) => Query interval (seconds, min. 10)
+Verlauf aufbewahren (Tage) => Keep history (days)
+Live-Daten über MQTT empfangen (nötig für den Ladestand der einzelnen Speicher) => Receive live data via MQTT (needed for the charge level of the individual batteries)
+Testmodus – Regeln protokollieren nur und senden keine Befehle => Test mode – rules only log and send no commands
+Empfohlen, bis Sie im Ereignisprotokoll gesehen haben, dass Regeln und Regler das Richtige tun würden. Schalter auf den Gerätekarten und „Einstellung ändern“ wirken immer sofort. => Recommended until you have seen in the event log that the rules and the controller would do the right thing. Switches on the device cards and “Change setting” always take effect immediately.
+<h3>Stromzähler (Shelly 3EM / Pro 3EM)</h3> => <h3>Electricity meter (Shelly 3EM / Pro 3EM)</h3>
+Wird direkt im Heimnetz abgefragt – schneller als über die EcoFlow-Cloud. Generation (Shelly 3EM bzw. Pro 3EM) wird automatisch erkannt. Benutzer ist „admin“; einen anderen Benutzer beim Shelly 3EM als <span class="mono">benutzer:passwort</span> eintragen. => Is queried directly in the home network – faster than via the EcoFlow cloud. The generation (Shelly 3EM or Pro 3EM) is detected automatically. The user is “admin”; enter another user for the Shelly 3EM as <span class="mono">user:password</span>.
+IP-Adresse oder Name (leer = aus) => IP address or name (empty = off)
+<label>Passwort ${ => <label>Password ${
+(nur falls im Shelly eingeschaltet) => (only if switched on in the Shelly)
+"kein Passwort" => "no password"
+Abfrage alle (Sekunden) => Query every (seconds)
+ gespeichertes Passwort löschen =>  delete saved password
+>Verbindung testen< => >Test connection<
+Daten-Download zur Fehlersuche => Data download for troubleshooting
+Eine JSON-Datei mit allen Geräten, Messwerten, den letzten MQTT-Nachrichten, Regeln, Befehlen, dem Verlauf der letzten 24 Stunden und den letzten 500 Ereignissen. Secret Key und Passwörter sind nicht enthalten, der Access Key nur gekürzt. => A JSON file with all devices, readings, the latest MQTT messages, rules, commands, the history of the last 24 hours and the last 500 events. The secret key and passwords are not included, the access key only in shortened form.
+>Daten herunterladen< => >Download data<
+Verbinde … => Connecting …
+>Verbindung ok</span> => >Connection OK</span>
+ · aktuell <b> =>  · currently <b>
+Stromzähler gespeichert => Electricity meter saved
+"Automatisch (Browser)" => "Automatic (browser)"
+Gilt auch für neue Einträge im Ereignisprotokoll. => Also applies to new entries in the event log.

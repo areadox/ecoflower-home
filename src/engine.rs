@@ -1,5 +1,7 @@
 //! Abfrage-Schleife und Regel-Engine.
 
+use crate::sprache::tr;
+use crate::trf;
 use crate::db::{self, Rule};
 use crate::ecoflow::{as_f64, EcoFlowClient};
 use crate::AppState;
@@ -23,7 +25,7 @@ pub fn client(state: &AppState) -> Result<EcoFlowClient> {
         db::load_settings(&conn)?
     };
     if s.access_key.is_empty() || s.secret_key.is_empty() {
-        bail!("Access Key und Secret Key fehlen (Einstellungen)");
+        bail!("{}", trf!("Access Key und Secret Key fehlen (Einstellungen)", "Access key and secret key are missing (Settings)"));
     }
     EcoFlowClient::new(&s.api_url, &s.access_key, &s.secret_key)
 }
@@ -43,7 +45,7 @@ pub fn render_command(template: &str, sn: &str, value: &str) -> Result<Value> {
     let sn_escaped = serde_json::to_string(sn)?;
     let sn_inner = &sn_escaped[1..sn_escaped.len() - 1];
     let text = template.replace("{{sn}}", sn_inner).replace("{{value}}", &literal);
-    serde_json::from_str(&text).map_err(|e| anyhow!("Befehl ist kein gültiges JSON ({e}): {text}"))
+    serde_json::from_str(&text).map_err(|e| anyhow!("{}", trf!("Befehl ist kein gültiges JSON ({e}): {text}", "The command is not valid JSON ({e}): {text}")))
 }
 
 pub fn pick_soc(quotas: &Map<String, Value>, override_key: &str) -> Option<f64> {
@@ -130,7 +132,7 @@ pub fn pick_activity(quotas: &Map<String, Value>, role: &str) -> Option<Activity
         let outlets: f64 = ["offgrid1ActivePower", "offgrid2ActivePower"].iter().filter_map(|k| num(k)).sum();
         let p = pv - grid_conn - outlets;
         let state = if p > 30.0 { "charging" } else if p < -30.0 { "discharging" } else { "idle" };
-        return Some(Activity { state, source: "Energiebilanz (Solar − Netzanschluss − Steckdosen)", power_w: Some(p.abs()) });
+        return Some(Activity { state, source: tr("Energiebilanz (Solar − Netzanschluss − Steckdosen)", "Energy balance (solar − grid connection − sockets)"), power_w: Some(p.abs()) });
     }
     if let Some(state) = num("bmsChgDsgState").and_then(from_code) {
         return Some(Activity { state, source: "bmsChgDsgState", power_w: unit_power.map(f64::abs) });
@@ -194,7 +196,7 @@ pub async fn poll_device(state: &Arc<AppState>, client: &EcoFlowClient, sn: &str
                     .query_row("SELECT last_error FROM devices WHERE sn = ?1", [sn], |r| r.get(0))
                     .unwrap_or(None);
                 if prev_err.is_some() {
-                    db::log_event(&conn, sn, "info", "Gerät antwortet wieder");
+                    db::log_event(&conn, sn, "info", tr("Gerät antwortet wieder", "Device responds again"));
                 }
                 let (quotas, soc) = apply_quotas(&conn, sn, &http_quotas)?;
                 conn.execute(
@@ -236,7 +238,7 @@ pub async fn poll_device(state: &Arc<AppState>, client: &EcoFlowClient, sn: &str
                 .query_row("SELECT last_error FROM devices WHERE sn = ?1", [sn], |r| r.get(0))
                 .unwrap_or(None);
             if prev_err.as_deref() != Some(msg.as_str()) {
-                db::log_event(&conn, sn, "error", &format!("Abfrage fehlgeschlagen: {msg}"));
+                db::log_event(&conn, sn, "error", &trf!("Abfrage fehlgeschlagen: {msg}", "Query failed: {msg}"));
             }
             conn.execute("UPDATE devices SET last_error=?2 WHERE sn=?1", rusqlite::params![sn, msg])?;
             Err(e)
@@ -267,14 +269,14 @@ pub async fn run_poller(state: Arc<AppState>) {
                     let _ = poll_device(&state, &client, &sn).await;
                 }
             }
-            Err(e) => tracing::debug!("Abfrage übersprungen: {e}"),
+            Err(e) => tracing::debug!("{}", trf!("Abfrage übersprungen: {e}", "Query skipped: {e}")),
         }
 
         let now = chrono::Utc::now().timestamp();
         if now - last_cleanup > 3600 {
             let conn = state.db.lock().unwrap();
             if let Err(e) = db::cleanup(&conn, settings.retention_days) {
-                tracing::warn!("Aufräumen fehlgeschlagen: {e}");
+                tracing::warn!("{}", trf!("Aufräumen fehlgeschlagen: {e}", "Clean-up failed: {e}"));
             }
             last_cleanup = now;
         }
@@ -311,24 +313,24 @@ pub async fn execute(
 ) -> Result<()> {
     let (cmd, dry_run) = {
         let conn = state.db.lock().unwrap();
-        let cmd = db::get_command(&conn, command_id)?.ok_or_else(|| anyhow!("Befehl {command_id} existiert nicht"))?;
+        let cmd = db::get_command(&conn, command_id)?.ok_or_else(|| anyhow!("{}", trf!("Befehl {command_id} existiert nicht", "Command {command_id} does not exist")))?;
         (cmd, db::load_settings(&conn)?.dry_run)
     };
     let payload = render_command(&cmd.template, sn, value)?;
     if dry_run {
         let conn = state.db.lock().unwrap();
-        db::log_event(&conn, sn, "info", &format!("[Testmodus] {origin}: würde „{}“ = {value} senden", cmd.name));
+        db::log_event(&conn, sn, "info", &trf!("[Testmodus] {origin}: würde „{}“ = {value} senden", "[Test mode] {origin}: would send “{}” = {value}", crate::sprache::befehl(&cmd.name)));
         return Ok(());
     }
     match client.set_quota(payload).await {
         Ok(_) => {
             let conn = state.db.lock().unwrap();
-            db::log_event(&conn, sn, "info", &format!("{origin}: „{}“ = {value} gesendet", cmd.name));
+            db::log_event(&conn, sn, "info", &trf!("{origin}: „{}“ = {value} gesendet", "{origin}: “{}” = {value} sent", crate::sprache::befehl(&cmd.name)));
             Ok(())
         }
         Err(e) => {
             let conn = state.db.lock().unwrap();
-            db::log_event(&conn, sn, "error", &format!("{origin}: „{}“ = {value} fehlgeschlagen: {e}", cmd.name));
+            db::log_event(&conn, sn, "error", &trf!("{origin}: „{}“ = {value} fehlgeschlagen: {e}", "{origin}: “{}” = {value} failed: {e}", crate::sprache::befehl(&cmd.name)));
             Err(e)
         }
     }
@@ -345,10 +347,10 @@ async fn evaluate_rules(state: &Arc<AppState>, client: &EcoFlowClient, sn: &str,
         let res = match rule.kind.as_str() {
             "keep" => eval_keep(state, client, &rule, quotas, now, local).await,
             "threshold" => eval_threshold(state, client, &rule, pick_soc(quotas, &soc_key), local).await,
-            other => Err(anyhow!("Unbekannter Regeltyp {other}")),
+            other => Err(anyhow!("{}", trf!("Unbekannter Regeltyp {other}", "Unknown rule type {other}"))),
         };
         if let Err(e) = res {
-            tracing::warn!("Regel „{}“: {e}", rule.name);
+            tracing::warn!("{}", trf!("Regel „{}“: {e}", "Rule “{}”: {e}", rule.name));
         }
     }
 }
@@ -366,7 +368,7 @@ async fn eval_keep(
         let conn = state.db.lock().unwrap();
         db::update_rule_state(&conn, rule.id, st, ts, pending)
     };
-    let cmd_id = rule.command_id.ok_or_else(|| anyhow!("kein Befehl gewählt"))?;
+    let cmd_id = rule.command_id.ok_or_else(|| anyhow!("{}", trf!("kein Befehl gewählt", "no command chosen")))?;
     if !in_window(&rule.window_start, &rule.window_end, local) {
         if rule.last_state != "outside" {
             set("outside", rule.last_action_ts, false)?;
@@ -390,7 +392,7 @@ async fn eval_keep(
     if rule.read_key.is_empty() {
         // Ohne Rücklese-Wert nur einmal pro Zeitfenster senden.
         if rule.last_state != "sent" {
-            execute(state, client, &rule.sn, cmd_id, &rule.value, &format!("Regel „{}“", rule.name)).await?;
+            execute(state, client, &rule.sn, cmd_id, &rule.value, &trf!("Regel „{}“", "Rule “{}”", rule.name)).await?;
             set("sent", now, false)?;
         }
         return Ok(());
@@ -403,7 +405,7 @@ async fn eval_keep(
                 &conn,
                 &rule.sn,
                 "info",
-                &format!("Regel „{}“: Gerät hat {} = {} übernommen ✔", rule.name, rule.read_key, rule.value),
+                &trf!("Regel „{}“: Gerät hat {} = {} übernommen ✔", "Rule “{}”: device accepted {} = {} ✔", rule.name, rule.read_key, rule.value),
             );
         }
         if rule.last_state != "ok" || rule.pending_check {
@@ -418,8 +420,8 @@ async fn eval_keep(
             &conn,
             &rule.sn,
             "warn",
-            &format!(
-                "Regel „{}“: Gerät meldet weiterhin {} = {} statt {} – Wert wurde nicht übernommen oder vom System überschrieben",
+            &trf!(
+                "Regel „{}“: Gerät meldet weiterhin {} = {} statt {} – Wert wurde nicht übernommen oder vom System überschrieben", "Rule “{}”: device still reports {} = {} instead of {} – the value was not accepted or was overwritten by the system",
                 rule.name,
                 rule.read_key,
                 current.map(|c| c.to_string()).unwrap_or_else(|| "–".into()),
@@ -434,7 +436,7 @@ async fn eval_keep(
     // Nach einer Ablehnung nur noch stündlich erneut versuchen.
     let cooldown = if rule.last_state == "rejected" { RULE_RETRY_AFTER_REJECT_SECS } else { RULE_COOLDOWN_SECS };
     if !rule.pending_check && now - rule.last_action_ts >= cooldown {
-        execute(state, client, &rule.sn, cmd_id, &rule.value, &format!("Regel „{}“", rule.name)).await?;
+        execute(state, client, &rule.sn, cmd_id, &rule.value, &trf!("Regel „{}“", "Rule “{}”", rule.name)).await?;
         let dry_run = {
             let conn = state.db.lock().unwrap();
             db::load_settings(&conn)?.dry_run
@@ -457,13 +459,13 @@ async fn eval_threshold(
         let conn = state.db.lock().unwrap();
         db::update_rule_state(&conn, rule.id, st, now, false)
     };
-    let origin = format!("Regel „{}“", rule.name);
+    let origin = trf!("Regel „{}“", "Rule “{}”", rule.name);
 
     if !in_window(&rule.window_start, &rule.window_end, local) {
         // Außerhalb des Zeitfensters den Normalzustand („oberhalb“) wiederherstellen.
         if rule.last_state == "below" {
             if let Some(cmd) = rule.above_command_id {
-                execute(state, client, &rule.sn, cmd, &rule.above_value, &format!("{origin} (Zeitfenster vorbei)")).await?;
+                execute(state, client, &rule.sn, cmd, &rule.above_value, &trf!("{origin} (Zeitfenster vorbei)", "{origin} (time window over)")).await?;
             }
         }
         if rule.last_state != "outside" {
@@ -472,11 +474,11 @@ async fn eval_threshold(
         return Ok(());
     }
 
-    let soc = soc.ok_or_else(|| anyhow!("kein Ladestand verfügbar"))?;
+    let soc = soc.ok_or_else(|| anyhow!("{}", trf!("kein Ladestand verfügbar", "no charge level available")))?;
     if let Some(below) = rule.below {
         if soc <= below && rule.last_state != "below" {
             if let Some(cmd) = rule.below_command_id {
-                execute(state, client, &rule.sn, cmd, &rule.below_value, &format!("{origin} (Ladestand {soc:.0} % ≤ {below} %)")).await?;
+                execute(state, client, &rule.sn, cmd, &rule.below_value, &trf!("{origin} (Ladestand {soc:.0} % ≤ {below} %)", "{origin} (charge level {soc:.0} % ≤ {below} %)")).await?;
             }
             set("below")?;
             return Ok(());
@@ -485,7 +487,7 @@ async fn eval_threshold(
     if let Some(above) = rule.above {
         if soc >= above && rule.last_state != "above" {
             if let Some(cmd) = rule.above_command_id {
-                execute(state, client, &rule.sn, cmd, &rule.above_value, &format!("{origin} (Ladestand {soc:.0} % ≥ {above} %)")).await?;
+                execute(state, client, &rule.sn, cmd, &rule.above_value, &trf!("{origin} (Ladestand {soc:.0} % ≥ {above} %)", "{origin} (charge level {soc:.0} % ≥ {above} %)")).await?;
             }
             set("above")?;
         }

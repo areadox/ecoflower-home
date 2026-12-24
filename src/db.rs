@@ -1,5 +1,7 @@
 //! SQLite-Datenbank: Einstellungen, Geräte, Messwerte, Befehle, Regeln, Ereignisse.
 
+use crate::sprache::tr;
+use crate::trf;
 use anyhow::Result;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -348,11 +350,11 @@ pub fn list_devices(conn: &Connection) -> Result<Vec<Device>> {
                 mode: {
                     let b = |k: &str| q.get(k).and_then(|v| v.as_bool());
                     if b("energyStrategyOperateMode.operateSelfPoweredOpen") == Some(true) {
-                        Some("Eigenverbrauch".into())
+                        Some(tr("Eigenverbrauch", "Self-consumption").into())
                     } else if b("energyStrategyOperateMode.operateIntelligentScheduleModeOpen") == Some(true) {
-                        Some("Intelligenter Zeitplan".into())
+                        Some(tr("Intelligenter Zeitplan", "Smart schedule").into())
                     } else if q.get("energyStrategyOperateMode.operateSelfPoweredOpen").is_some() {
-                        Some("Benutzerdefiniert".into())
+                        Some(tr("Benutzerdefiniert", "Custom").into())
                     } else {
                         None
                     }
@@ -440,7 +442,7 @@ pub fn auto_assign_system(conn: &Connection, sn: &str, group: &str) -> Result<()
                 params![format!("System {}", n + 1), group],
             )?;
             let id = conn.last_insert_rowid();
-            log_event(conn, sn, "info", &format!("Neues EcoFlow-System erkannt: „System {}“", n + 1));
+            log_event(conn, sn, "info", &trf!("Neues EcoFlow-System erkannt: „System {}“", "New EcoFlow system detected: “System {}”", n + 1));
             id
         }
     };
