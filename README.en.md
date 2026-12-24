@@ -184,6 +184,10 @@ According to the device, the backup reserve must be at least 3 % above the disch
 
 This is an independent project and is not affiliated with EcoFlow. Use at your own risk. Wrong battery settings can impair operation.
 
+## Support
+
+If the program helps you, I'd appreciate a coffee: [ko-fi.com/areadox](https://ko-fi.com/areadox) – voluntary, no strings attached.
+
 ## Licence
 
 MIT
