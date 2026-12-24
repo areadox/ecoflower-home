@@ -1,5 +1,7 @@
 # ecoflower-home
 
+🇩🇪 Deutsch · [🇬🇧 English](README.en.md)
+
 Linux-Serveranwendung in Rust mit Weboberfläche und SQLite-Datenbank zur Verwaltung von **EcoFlow-STREAM-Speichern** (Ultra, Ultra X, Pro, AC Pro …) über die offizielle EcoFlow-IoT-API.
 
 Ziel: **jedem Speicher eigene Regeln geben**, z. B. eigene Entladegrenzen pro Gerät. Die EcoFlow-App kennt nur systemweite Einstellungen.

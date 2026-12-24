@@ -6,7 +6,7 @@ name: Release
 on:
   push:
     branches: [main]
-    paths-ignore: ["README.md", "LICENSE"]
+    paths-ignore: ["README.md", "README.en.md", "LICENSE"]
   workflow_dispatch:
 
 permissions:
